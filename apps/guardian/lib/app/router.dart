@@ -19,7 +19,6 @@ import '../features/fees/payment_detail_page.dart';
 import '../features/inbox/inbox_routes.dart';
 import '../features/inbox/message_detail_page.dart';
 import '../features/inbox/models/inbox_delivery.dart';
-import '../features/invite/invitation_page.dart';
 import '../features/login/login_page.dart';
 import '../features/scolarite/legacy_result_link.dart';
 import '../features/scolarite/progress_page.dart';
@@ -99,35 +98,22 @@ GoRouter createRouter({
         return guardianLoginRoute;
       }
 
-      final incoming = parseInvitationDeepLink(state.uri);
-      if (demo &&
-          (incoming != null ||
-              state.matchedLocation.startsWith('/invite/') ||
-              state.matchedLocation == '/waiting')) {
-        return guardianHomeRoute;
+      if (isInvitationRoutePath(state.matchedLocation)) {
+        return demo ? guardianHomeRoute : null;
       }
-      if (incoming != null) {
-        livePending.remember(incoming.token);
-      } else {
-        final routeToken = state.pathParameters['token'];
-        if (routeToken != null && routeToken.trim().isNotEmpty) {
-          livePending.remember(routeToken);
-        }
-      }
-
       if (liveSession.isAuthenticated && state.matchedLocation == '/children') {
         return null;
       }
       if (liveSession.isAuthenticated &&
           liveSession.needsProfileSelection &&
-          incoming == null &&
-          livePending.token == null) {
+          !livePending.resumeAfterLogin) {
         return '/children';
       }
       return resolveGuardianAuthRedirect(
         isAuthenticated: liveSession.isAuthenticated,
         matchedLocation: state.matchedLocation,
-        pendingInvitationToken: livePending.token,
+        resumeInvitation: livePending.resumeAfterLogin,
+        resumeInvitationRoute: livePending.routePath,
         hasSchoolSession: liveSession.hasSchoolSession,
         linkedStudentsResolved: liveStudentContext.linkedStudentsResolved.value,
         hasLinkedStudents: liveStudentContext.hasLinkedStudents,
@@ -142,10 +128,13 @@ GoRouter createRouter({
             mockStore: mockStore,
             defaultEmail: kDebugMode ? ApiConfig.devGuardianEmail : '',
             onSignInSuccess: () async {
-              final pending = pendingInvitation?.token;
-              if (pending != null) {
+              final resumeRoute =
+                  pendingInvitation?.resumeAfterLogin == true
+                      ? pendingInvitation?.routePath
+                      : null;
+              if (resumeRoute != null) {
                 if (context.mounted) {
-                  context.go(invitationRoutePath(pending));
+                  context.go(resumeRoute);
                 }
                 return;
               }
@@ -156,9 +145,10 @@ GoRouter createRouter({
       ),
       guardianRoute(path: '/profiles', redirect: (_, _) => '/children'),
       guardianRoute(
-        path: '/invite/:token',
+        path: '/invite/guardian/:token',
         builder: (context, state) => InvitationPage(
           token: state.pathParameters['token'] ?? '',
+          routePath: state.uri.path,
           onAccepted: () => completePostAuthNavigation(context),
           onContinueToLogin: () async {
             if (context.mounted) context.go(guardianLoginRoute);

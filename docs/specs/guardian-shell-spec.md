@@ -77,7 +77,7 @@ The highlighted tab is always one of the five hubs. Pushed / drawer routes never
 | Path | Screen |
 |------|--------|
 | `/login` | Connexion OTP (outside shell) |
-| `/invite/:token` | Invitation accept (outside shell) |
+| `/invite` | Invitation accept (outside shell) |
 | `/waiting` | Waiting for linked students (outside shell) |
 | `/home` | Accueil |
 | `/calendar` | Agenda |

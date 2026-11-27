@@ -50,7 +50,7 @@
         "routes": [
           "/login",
           "/waiting",
-          "/invite/:token",
+          "/invite/guardian/:token",
           "/profiles"
         ],
         "actions": [
@@ -325,6 +325,7 @@
         "id": "teacher-v2.authentication",
         "routes": [
           "/login",
+          "/invite/teacher/:token",
           "/profiles"
         ],
         "actions": [
@@ -363,6 +364,10 @@
               "teacher-v2.auth.whatsapp",
               "teacher-v2.auth.sms-switch"
             ]
+          },
+          {
+            "id": "teacher-v2.authentication.invitation",
+            "scenarios": ["teacher-v2.invitation.accept"]
           },
           {
             "id": "teacher-v2.authentication.test-otp",

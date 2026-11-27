@@ -94,11 +94,23 @@ class _LiveLoginPage extends LScopedView<LoginController> {
 
   @override
   LoginController onConfigScope(LevitScope scope) {
+    final pending = scope.find<PendingInvitationStore>();
     return scope.put(
       () => LoginController(
         authClient: scope.find<AuthClient>(),
         session: scope.find<AppSessionController>(),
         defaultEmail: ApiConfig.devTeacherEmail,
+        clearInvitation: pending.clear,
+        resumeInvitationAfterSignIn: () {
+          if (!pending.resumeAfterLogin ||
+              pending.review == null ||
+              pending.routePath == null) {
+            return false;
+          }
+          pending.review!['action'] = 'accept';
+          scope.find<GoRouter>().go(pending.routePath!);
+          return true;
+        },
         onSignInSuccess: () => initializeTeacherAuthenticatedContext(scope),
       ),
     );
@@ -109,7 +121,9 @@ class _LiveLoginPage extends LScopedView<LoginController> {
     return _LoginChrome(
       child: PasswordlessLoginForm(
         controller: controller,
-        teacherQuickLogin: true,
+        teacherQuickLogin: !context.levit
+            .find<PendingInvitationStore>()
+            .resumeAfterLogin,
         showApiSwitcher: true,
       ),
     );

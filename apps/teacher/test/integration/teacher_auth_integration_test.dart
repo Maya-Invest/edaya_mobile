@@ -2,6 +2,7 @@
 library;
 
 import 'package:edaya_auth/edaya_auth.dart';
+import 'package:edaya_api_client/edaya_api_client.dart';
 import 'package:edaya_shared/edaya_shared.dart';
 import 'package:edaya_integration_tests/edaya_integration_tests.dart';
 import 'package:edaya_teacher_v2/di/prototype_module.dart';
@@ -31,6 +32,14 @@ Future<void> until(WidgetTester tester, Finder finder) async {
     if (tester.any(finder)) return;
   }
   fail('Expected authentication outcome: $finder');
+}
+
+Future<void> waitForRouteExit(WidgetTester tester, Finder page) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 10));
+  while (tester.any(page) && DateTime.now().isBefore(deadline)) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(page, findsNothing);
 }
 
 Future<void> expectAutofilledCode(
@@ -129,6 +138,89 @@ Future<void> main() async {
     });
     await tester.pumpWidget(app());
   }
+
+  testWidgets(
+    '[teacher-v2.invitation.accept] signs in and accepts a first teaching profile using the reviewed claim',
+    (tester) async {
+      final owner = await PortalSession.signIn(
+        config: config.withSchoolOwnerEmail(),
+        actorKind: 'staff',
+        academicYearId: config.academicYearId,
+      );
+      final client = owner.schoolClient;
+      final school = await client.effectiveGrants();
+      final id = fixtureId('teacher-invite');
+      final email = '$id@integration.edaya.test';
+      final person = {
+        'schoolId': school.schoolId,
+        'firstName': 'Invited',
+        'lastName': 'Teacher',
+        'email': email,
+        'sendAccountInvitation': false,
+      };
+      final existing = AuthClient(baseUrl: config.baseUrl);
+      await client.registerGuardian({
+        ...person,
+        'id': '$id-guardian',
+        'requestId': fixtureId('register'),
+      });
+      var since = DateTime.now();
+      await client.sendAccountInvitation({
+        'kind': 'guardian',
+        'targetId': '$id-guardian',
+        'contactValue': email,
+      });
+      final guardianToken = await capturedOtp(email, 'invitation_email', since);
+      final guardian = await existing.verifyInvitation(guardianToken);
+      await existing.completeInvitation({
+        'claim': guardian['claim'],
+        'requestId': existing.newInvitationRequestId(),
+      });
+      final subject = (await existing.getSession()).data!.user.id;
+      await existing.signOut();
+
+      await client.registerTeacher({
+        ...person,
+        'id': id,
+        'requestId': fixtureId('register'),
+      });
+      since = DateTime.now();
+      await client.sendAccountInvitation({
+        'kind': 'teacher',
+        'targetId': id,
+        'contactValue': email,
+      });
+      final teacherToken = await capturedOtp(email, 'invitation_email', since);
+      await mount(tester);
+      await until(tester, find.byKey(const Key('auth-identifier')));
+      scope.find<GoRouter>().go('/invite/teacher/$teacherToken');
+      await until(tester, find.byKey(const Key('auth-submit')));
+      await waitForRouteExit(tester, find.byType(teacher.LoginPage));
+      final pending = scope.find<PendingInvitationStore>();
+      final claim = pending.review!['claim'];
+      expect(pending.review!['action'], 'sign_in');
+      await submitAuth(tester);
+      await until(tester, find.byKey(const Key('auth-identifier')));
+      await waitForRouteExit(tester, find.byType(InvitationPage));
+      await tester.enterText(find.byKey(const Key('auth-identifier')), email);
+      since = DateTime.now();
+      await submitAuth(tester);
+      await until(tester, find.byKey(const Key('auth-code')));
+      await tester.enterText(
+        find.byKey(const Key('auth-code')),
+        await capturedOtp(email, 'email', since),
+      );
+      await submitAuth(tester);
+      await until(tester, find.byType(InvitationPage));
+      await waitForRouteExit(tester, find.byType(teacher.LoginPage));
+      expect(pending.review!['claim'], claim);
+      expect(scope.find<AppSessionController>().hasSchoolSession, isFalse);
+      await submitAuth(tester);
+      await until(tester, find.byType(HomePage));
+      expect((await client.teachers.get(id))['subjectId'], subject);
+      expect(scope.find<AppSessionController>().grants.value?.actorId, id);
+    },
+  );
 
   for (final channel in ['whatsapp', 'sms-switch']) {
     testWidgets(

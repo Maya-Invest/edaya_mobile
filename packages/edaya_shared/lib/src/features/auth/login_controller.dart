@@ -27,8 +27,8 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
     required AppSessionController session,
     required String defaultEmail,
     this.startWithEnrollment = false,
-    this.invitationToken,
     this.clearInvitation,
+    this.resumeInvitationAfterSignIn,
     required Future<void> Function() onSignInSuccess,
   }) : _authClient = authClient,
        _session = session,
@@ -37,8 +37,8 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
   }
 
   final bool startWithEnrollment;
-  final String? Function()? invitationToken;
   final Future<void> Function()? clearInvitation;
+  final bool Function()? resumeInvitationAfterSignIn;
   final registrationEligible = LxVar(false);
   Timer? _proofExpiry;
   void _discardProof() {
@@ -273,8 +273,19 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
       errorMessage(systemL10n().invalidContact);
       return;
     }
-    if (identifier.kind == 'phone' && !delivery.phoneAvailable.value) {
-      errorMessage(systemL10n().phoneUnavailable);
+    if (identifier.kind == 'email' && !delivery.emailAvailable.value) {
+      errorMessage(systemL10n().messagingUnavailable);
+      return;
+    }
+    if (identifier.kind == 'phone' &&
+        (!delivery.phoneAvailable.value ||
+            delivery.phoneMethods.value.isNotEmpty &&
+                delivery.selectedMethod(identifier.value) == null)) {
+      errorMessage(
+        delivery.emailAvailable.value
+            ? systemL10n().phoneUnavailable
+            : systemL10n().messagingUnavailable,
+      );
       return;
     }
     if (!termsReady) {
@@ -288,7 +299,6 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
     await runTask(() async {
       final document = terms.value?.document;
       final result = await _authClient.sendOtp(
-        invitationToken: invitationToken?.call(),
         termsAcceptance: terms.value!.enforced && document != null
             ? AuthTermsAcceptance(
                 version: document.version,
@@ -297,7 +307,9 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
               )
             : null,
         value: identifier.value,
-        channel: identifier.kind,
+        channel: identifier.kind == 'phone'
+            ? delivery.selectedMethod(identifier.value) ?? 'phone'
+            : 'email',
         locale: systemL10n().localeName.startsWith('en') ? 'en' : 'fr',
       );
       delivery.refresh();
@@ -343,6 +355,8 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
         ? !delivery.retryable.value
         : action == 'sms'
         ? !delivery.canSms
+        : action == 'whatsapp'
+        ? !delivery.canWhatsApp
         : !delivery.canResend) {
       return;
     }
@@ -509,6 +523,7 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
   }
 
   Future<void> _completeSession(AuthUser signedInUser) async {
+    if (resumeInvitationAfterSignIn?.call() == true) return;
     final sessionError = await _session.completeSignIn(signedInUser);
     if (sessionError != null) {
       errorMessage(sessionError);

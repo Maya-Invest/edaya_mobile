@@ -94,3 +94,5 @@ export 'src/features/auth/account_security_page.dart';
 export 'src/ui/feature_actions.dart';
 export 'src/academic/grade_presentation.dart';
 export 'src/demo/demo_grading.dart' show demoGrade;
+
+export 'src/features/invite/invitation_page.dart';

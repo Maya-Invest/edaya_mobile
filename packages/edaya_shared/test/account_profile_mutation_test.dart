@@ -128,7 +128,7 @@ void main() {
     );
   }
   test(
-    'guardian contacts and channel opt-outs save without identity or account fields',
+    'editing guardian contacts preserves separately managed messaging preferences',
     () async {
       final session = ProfileSession();
       final transport = ProfileTransport();
@@ -159,9 +159,9 @@ void main() {
       final body = transport.bodies.single as Map;
       expect(body['phone'], isNull);
       expect(body['alternativePhone'], '+22505060708');
-      expect(body['smsNotificationsEnabled'], isFalse);
-      expect(body['emailNotificationsEnabled'], isFalse);
-      expect(body['pushNotificationsEnabled'], isFalse);
+      expect(body.containsKey('smsNotificationsEnabled'), isFalse);
+      expect(body.containsKey('emailNotificationsEnabled'), isFalse);
+      expect(body.containsKey('pushNotificationsEnabled'), isFalse);
       expect(body.containsKey('hasAccess'), isFalse);
       expect(body.containsKey('firstName'), isFalse);
       expect(body.containsKey('contactMethods'), isFalse);

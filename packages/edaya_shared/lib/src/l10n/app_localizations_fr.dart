@@ -1710,6 +1710,31 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get invitationStandardSignIn =>
+      'Pour accepter une invitation, quittez la session ouverte avec votre code rapide et utilisez la connexion habituelle.';
+
+  @override
+  String get haveInvitation => 'J’ai une invitation';
+
+  @override
+  String get invitationCodeLabel => 'Code d’invitation';
+
+  @override
+  String get createAndAccept => 'Créer mon compte et accepter l’invitation';
+
+  @override
+  String get invitationRateLimit =>
+      'Trop de tentatives. Réessayez dans 15 minutes.';
+
+  @override
+  String get invitationWebRole =>
+      'Ouvrez EDaya sur le Web pour accepter cette invitation.';
+
+  @override
+  String get saveRecoveryCodes =>
+      'Conservez ces codes en lieu sûr. Ils ne seront affichés qu’une fois.';
+
+  @override
   String get invitationTitle => 'Rejoindre l\'établissement';
 
   @override
@@ -1726,15 +1751,33 @@ class AppLocalizationsFr extends AppLocalizations {
       'Votre compte est relié. Ouverture de la vue famille.';
 
   @override
+  String get openTeacherInvitation =>
+      'Ouvrez ce lien d’invitation dans l’application EDaya Prof.';
+
+  @override
+  String get openGuardianInvitation =>
+      'Ouvrez ce lien d’invitation dans l’application EDaya.';
+
+  @override
   String get invitationWrongKind =>
       'Cette invitation concerne une autre application EDaya.';
 
   @override
   String get invitationWrongAccount =>
-      'Cette invitation concerne un autre compte. Déconnectez-vous, puis continuez avec l\'e-mail invité.';
+      'Vous êtes actuellement connecté(e) avec un autre compte. Continuer fermera votre session en cours.';
 
   @override
-  String get invitationSignOutSwitch => 'Se déconnecter et continuer';
+  String invitationWrongAccountNamed(String account) {
+    return 'Vous êtes actuellement connecté(e) en tant que $account. Continuer fermera votre session en cours.';
+  }
+
+  @override
+  String invitationConfirmContact(String contact) {
+    return 'Je confirme que $contact est mon adresse e-mail ou mon numéro de téléphone.';
+  }
+
+  @override
+  String get invitationSignOutSwitch => 'Fermer la session en cours et continuer';
 
   @override
   String get invitationNotFound => 'Ce lien d\'invitation est introuvable.';
@@ -2173,10 +2216,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get useRecoveryCode => 'Utiliser un code de récupération';
 
   @override
-  String get saveRecoveryCodes =>
-      'Conservez ces codes en lieu sûr. Ils ne seront affichés qu’une fois.';
-
-  @override
   String get savedRecoveryCodes => 'J’ai conservé mes codes';
 
   @override
@@ -2213,6 +2252,12 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get useMostRecentCode =>
       'Utilisez le dernier code reçu. Chaque nouvel envoi remplace le code précédent.';
+
+  @override
+  String get otpDeliveryMethod => 'Recevoir le code par';
+
+  @override
+  String get sendByWhatsapp => 'Envoyer par WhatsApp';
 
   @override
   String get sendBySms => 'Envoyer par SMS';
@@ -2382,8 +2427,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get messagingIncludeChild => 'Préciser l’enfant sélectionné';
 
   @override
-  String get messagingUnavailable =>
-      'La messagerie est actuellement indisponible pour ce destinataire.';
+  String get messagingUnavailable => 'Actuellement indisponible';
 
   @override
   String get messagingHistory => 'Conversation en lecture seule';
@@ -3616,4 +3660,49 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get workspaceJustificationPending => 'Justificatif en attente';
+
+  @override
+  String get messagingTitle => 'Notifications scolaires';
+
+  @override
+  String get messagingPhone => 'Notifications par téléphone';
+
+  @override
+  String get messagingSignIn => 'Coordonnée de connexion';
+
+  @override
+  String get messagingCustom => 'Coordonnée scolaire vérifiée';
+
+  @override
+  String get messagingChange => 'Vérifier une autre coordonnée';
+
+  @override
+  String get messagingPrimaryNeeded =>
+      'Choisissez une coordonnée principale dans Sécurité du compte';
+
+  @override
+  String get messagingSchoolDefault => 'Choix de l’école';
+
+  @override
+  String get messagingPrimary => 'Coordonnée de connexion principale';
+
+  @override
+  String get messagingMakePrimary => 'Utiliser comme coordonnée principale';
+
+  @override
+  String get messagingVerifyHint =>
+      'Votre coordonnée actuelle reste active jusqu’à la vérification de la nouvelle.';
+
+  @override
+  String get messagingMethod => 'Mode d’envoi par téléphone';
+
+  @override
+  String get messagingMissing => 'Aucune coordonnée vérifiée';
+
+  @override
+  String get messagingAlternate => 'Utiliser le téléphone secondaire';
+
+  @override
+  String get messagingCooldown =>
+      'Patientez une minute avant de demander un autre code.';
 }

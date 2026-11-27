@@ -39,6 +39,8 @@ The shared `DevApiUrlSettings` picker appears below the live Guardian and Teache
 
 Saving or resetting the API persists the choice, clears the previous authentication challenge and terms acceptance, and reloads the selected API's terms and methods. The picker is disabled during a sign-in submission. Production always uses the compiled URL. Account settings additionally require debug mode.
 
+School invitations target staff, teachers and guardians. Staff invitations, including pending school owners, open on the web. A guardian issues student access codes within Spark. The shared invitation screen opens outside the workspace shell from login, guardian waiting, and the live teacher’s Profile or empty Home. The recipient enters their invited email or phone and the code from one message. Review shows school, role and masked contact, then offers Create account and accept invitation under current terms or ordinary sign-in for existing accounts. Claims are transient across sign-in. Each newly verified invitation starts with unchecked terms, including a second invitation to the same contact. A retry or authenticator step for the same claim preserves consent to the same document and locale. The wrong portal names the intended app and leaves the invitation usable. After acceptance, retry workspace loading independently. The sign-in and waiting screens label this entry **I have an invitation** or **J’ai une invitation**. Code entry accepts a paste with or without the separator. Use localized field semantics and announce the review or inline error when the step changes. Keep actions at least 48 dp high and readable at 200% text scaling.
+
 Shared `LoginPage` and `LoginController` implement automatic email/international-phone detection and validation in one login contact field, email/phone OTP, authenticator verification/enrollment, recovery-code replacement and one-time recovery-code display for both apps. `AccountSecurityPage` links/unlinks verified contacts and enrolls an optional authenticator. Identifier removal requires the shared confirmation dialog. Auth challenges and TOTP secrets remain transient controller/client state; only the completed opaque renewal credential is persisted by the existing session storage.
 
 Before email verification the shared login form must not disclose Account existence. For a verified email without an Account, replace the OTP controls with a registration step. Explain the absence once. Offer Create account as the primary action only when the server permits it; otherwise give invitation guidance. Offer Use another email in either case. Creating an Account reuses the verified email and does not accept an invitation, grant a school role or bypass MFA. Preserve the pending invitation or existing app destination. Existing-account and authenticated contact-linking flows do not show registration.
@@ -68,6 +70,8 @@ Personal inboxes load all pages with their existing recipient and school scope b
 ## Teacher signature profile extension
 
 `AccountProfilePage.profileActions` is an optional presentation slot for app-owned profile actions. Teacher Profile uses it to open the local `TeacherSignaturePage`; guardian Profile has no signature action. `TeacherSignatureController` follows the route-scoped Levit lifecycle. The signature editor uses the existing buttons, dialogs, busy indicators, EDAYA tokens and localization, with a white paper preview for dark signature ink. It stays in `apps/teacher/lib/features/signature` because no other product uses this flow.
+
+Both portals use the shared school notification settings screen from the account profile. Show the effective contact and its source per school profile, with independent email, phone and push switches. A custom contact takes effect after verification. Show the saved phone method and its availability, including the school default. Account security owns the choice between multiple verified sign-in contacts. The shared invitation screen displays the addressed phone or email and keeps the invitation across sign-in.
 
 ### Conversation message bubbles
 
@@ -104,7 +108,7 @@ Changing the identifier, restarting authentication or changing the document/loca
 
 ## Guardian profile contacts
 
-The shared account profile form exposes the main phone, alternative phone and email with independent email, SMS and push switches for guardians. Guardian identity names remain read-only. SMS uses only the main phone; email uses only the saved address; in-app messages remain available. Saving a contact preserves every unedited preference and never updates login identifiers. The shared profile controller preserves failed drafts, guards dirty dismissal and ignores responses after profile/school changes or disposal.
+The guardian profile shows the main phone, alternative phone and email with read-only identity names. The school notification settings screen owns delivery preferences and verified business contacts. A guardian can select the alternative phone and verify it for school notifications. Ordinary profile edits preserve the selected business destinations, independent channel switches and sign-in identifiers. Both screens preserve failed drafts and guard dismissal while saving.
 
 ### Flat report modules
 

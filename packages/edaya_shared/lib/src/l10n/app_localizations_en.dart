@@ -1690,6 +1690,31 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get invitationStandardSignIn =>
+      'To accept an invitation, switch from your teacher quick-code session to ordinary sign-in.';
+
+  @override
+  String get haveInvitation => 'I have an invitation';
+
+  @override
+  String get invitationCodeLabel => 'Invitation code';
+
+  @override
+  String get createAndAccept => 'Create account and accept invitation';
+
+  @override
+  String get invitationRateLimit =>
+      'Too many attempts. Try again in 15 minutes.';
+
+  @override
+  String get invitationWebRole =>
+      'Open EDaya on the web to accept this invitation.';
+
+  @override
+  String get saveRecoveryCodes =>
+      'Save these recovery codes securely. They are shown only once.';
+
+  @override
   String get invitationTitle => 'Join your school';
 
   @override
@@ -1706,14 +1731,32 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your account is linked. Opening your family view.';
 
   @override
+  String get openTeacherInvitation =>
+      'Open this invitation link in EDaya Prof.';
+
+  @override
+  String get openGuardianInvitation =>
+      'Open this invitation link in the EDaya app.';
+
+  @override
   String get invitationWrongKind => 'This invitation is for another EDaya app.';
 
   @override
   String get invitationWrongAccount =>
-      'This invitation is for a different account. Sign out, then continue with the invited email.';
+      'You are currently signed in with a different account. Continuing will close your current session.';
 
   @override
-  String get invitationSignOutSwitch => 'Sign out and continue';
+  String invitationWrongAccountNamed(String account) {
+    return 'You are currently signed in as $account. Continuing will close your current session.';
+  }
+
+  @override
+  String invitationConfirmContact(String contact) {
+    return 'I confirm that $contact is my email address or phone number.';
+  }
+
+  @override
+  String get invitationSignOutSwitch => 'Close current session and continue';
 
   @override
   String get invitationNotFound => 'This invitation link was not found.';
@@ -2147,10 +2190,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get useRecoveryCode => 'Use a recovery code';
 
   @override
-  String get saveRecoveryCodes =>
-      'Save these recovery codes securely. They are shown only once.';
-
-  @override
   String get savedRecoveryCodes => 'I have saved my codes';
 
   @override
@@ -2186,6 +2225,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get useMostRecentCode =>
       'Use the most recent code. Each resend replaces the previous code.';
+
+  @override
+  String get otpDeliveryMethod => 'Receive the code by';
+
+  @override
+  String get sendByWhatsapp => 'Send by WhatsApp';
 
   @override
   String get sendBySms => 'Send by SMS';
@@ -2355,8 +2400,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messagingIncludeChild => 'Include the selected child';
 
   @override
-  String get messagingUnavailable =>
-      'Messaging is currently unavailable for this recipient.';
+  String get messagingUnavailable => 'Currently unavailable';
 
   @override
   String get messagingHistory => 'Read-only conversation';
@@ -3583,4 +3627,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workspaceJustificationPending => 'Justification pending';
+
+  @override
+  String get messagingTitle => 'School notifications';
+
+  @override
+  String get messagingPhone => 'Phone notifications';
+
+  @override
+  String get messagingSignIn => 'Sign-in contact';
+
+  @override
+  String get messagingCustom => 'Verified school contact';
+
+  @override
+  String get messagingChange => 'Verify another contact';
+
+  @override
+  String get messagingPrimaryNeeded =>
+      'Choose a primary contact in Account security';
+
+  @override
+  String get messagingSchoolDefault => 'School default';
+
+  @override
+  String get messagingPrimary => 'Default sign-in contact';
+
+  @override
+  String get messagingMakePrimary => 'Use as default contact';
+
+  @override
+  String get messagingVerifyHint =>
+      'Your current contact stays active until you verify the new one.';
+
+  @override
+  String get messagingMethod => 'Phone delivery';
+
+  @override
+  String get messagingMissing => 'No verified contact';
+
+  @override
+  String get messagingAlternate => 'Use alternate phone';
+
+  @override
+  String get messagingCooldown =>
+      'Please wait a minute before requesting another code.';
 }

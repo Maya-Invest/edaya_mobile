@@ -83,7 +83,8 @@ class AccountSecurityController extends LevitController
     if (isBusy.value) return;
     if (!challengeSent.value) {
       final identifier = LoginIdentifier.detect(value.value);
-      if (identifier?.kind == 'phone' && !delivery.phoneAvailable.value) {
+      if (identifier?.kind == 'email' && !delivery.emailAvailable.value) { error(systemL10n().messagingUnavailable); return; }
+      if (identifier?.kind == 'phone' && (!delivery.phoneAvailable.value || delivery.phoneMethods.value.isNotEmpty && delivery.selectedMethod(value.value) == null)) {
         error(systemL10n().phoneUnavailable);
         return;
       }
@@ -99,7 +100,9 @@ class AccountSecurityController extends LevitController
           ? await auth.verifyIdentifier(code.value.trim())
           : await auth.linkIdentifier(
               value: value.value.trim(),
-              channel: selectedChannel,
+              channel: selectedChannel == 'phone'
+                  ? delivery.selectedMethod(value.value) ?? 'phone'
+                  : 'email',
               recoveryEligible: recoveryEligible.value,
               locale: systemL10n().localeName.startsWith('en') ? 'en' : 'fr',
             );
@@ -126,6 +129,8 @@ class AccountSecurityController extends LevitController
         ? !delivery.retryable.value
         : action == 'sms'
         ? !delivery.canSms
+        : action == 'whatsapp'
+        ? !delivery.canWhatsApp
         : !delivery.canResend) {
       return;
     }
@@ -142,6 +147,21 @@ class AccountSecurityController extends LevitController
         codeText.clear();
       }
     }, id: 'resend-link');
+  }
+
+  Future<void> selectPrimary(String id) async {
+    if (isBusy.value) return;
+    await runTask(() async {
+      error('');
+      final result = await auth.selectMessagingPrimary(id);
+      if (result.isSuccess) {
+        await load();
+      } else {
+        error(
+          localizedAuthError(result.error, systemL10n().accountActionFailed),
+        );
+      }
+    }, id: 'select-primary');
   }
 
   Future<void> unlink(String id) async {
@@ -184,6 +204,25 @@ class AccountSecurityPage extends LScopedView<AccountSecurityController> {
           for (final identifier in controller.identifiers.value)
             ListTile(
               title: Text(identifier['value'] as String),
+              subtitle:
+                  controller.identifiers.value
+                          .where((row) => row['kind'] == identifier['kind'])
+                          .length <
+                      2
+                  ? null
+                  : identifier['messagingPrimary'] == true
+                  ? Text(context.tr.messagingPrimary)
+                  : Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        onPressed: controller.isBusy.value
+                            ? null
+                            : () => controller.selectPrimary(
+                                identifier['id'] as String,
+                              ),
+                        child: Text(context.tr.messagingMakePrimary),
+                      ),
+                    ),
               trailing: IconButton(
                 icon: const Icon(Icons.link_off),
                 tooltip: context.tr.unlinkIdentifier,
@@ -260,6 +299,8 @@ class AccountSecurityPage extends LScopedView<AccountSecurityController> {
                     : context.tr.phoneCountryHint,
               ),
             ),
+            if (controller.selectedChannel == 'phone')
+              OtpMethodPicker(state: controller.delivery, contact: controller.value.value),
             CheckboxListTile(
               value: controller.recoveryEligible.value,
               onChanged: (value) => controller.recoveryEligible(value ?? false),
@@ -306,6 +347,7 @@ class AccountSecurityPage extends LScopedView<AccountSecurityController> {
             OtpDeliveryControls(
               state: controller.delivery,
               onResend: () => controller.resend(),
+              onWhatsApp: () => controller.resend(action: 'whatsapp'),
               onSms: () => controller.resend(action: 'sms'),
               onRetry: () => controller.resend(action: 'retry'),
             ),

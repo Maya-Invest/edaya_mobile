@@ -20,6 +20,24 @@ class OtpDeliveryState with WidgetsBindingObserver {
   final status = LxVar<OtpStatus?>(null);
   final remaining = LxVar(0);
   final retryable = LxVar(false);
+  final emailAvailable = LxVar(true);
+  Map<String, List<String>> prefixes = {};
+  List<String> eligibleMethods(String contact) {
+    final normalized = contact.trim().replaceAll(RegExp(r'[ ().-]'), '');
+    return phoneMethods.value
+        .where((method) => prefixes[method]?.any(normalized.startsWith) ?? true)
+        .toList();
+  }
+
+  String? selectedMethod(String contact) {
+    final methods = eligibleMethods(contact);
+    return methods.contains(phoneMethod.value)
+        ? phoneMethod.value
+        : methods.firstOrNull;
+  }
+
+  final phoneMethods = LxVar<List<String>>([]);
+  final phoneMethod = LxVar<String?>(null);
   final phoneAvailable = LxVar(false);
   final testingAvailable = LxVar(false);
   final testCode = LxVar('');
@@ -135,7 +153,10 @@ class OtpDeliveryState with WidgetsBindingObserver {
   int _ticks = 0;
   bool get canResend =>
       status.value?.canResend == true && remaining.value == 0 && !busy();
-  bool get canSms => canResend && status.value?.canSms == true;
+  bool get canSms =>
+      remaining.value == 0 && !busy() && status.value?.canSms == true;
+  bool get canWhatsApp =>
+      remaining.value == 0 && !busy() && status.value?.canWhatsApp == true;
   void start() {
     WidgetsBinding.instance.addObserver(this);
     discoverMethods();
@@ -162,6 +183,10 @@ class OtpDeliveryState with WidgetsBindingObserver {
   void discoverMethods() {
     _discoveryGeneration++;
     phoneAvailable(false);
+    prefixes = {};
+    emailAvailable(true);
+    phoneMethods([]);
+    phoneMethod(null);
     testingAvailable(false);
     unawaited(_discoverTesting());
     unawaited(loadMethods());
@@ -170,9 +195,13 @@ class OtpDeliveryState with WidgetsBindingObserver {
   Future<void> loadMethods() async {
     final generation = _discoveryGeneration;
     try {
-      final available = await auth.phoneAvailable();
+      final options = await auth.phoneDeliveryOptions();
       if (!_closed && generation == _discoveryGeneration) {
-        phoneAvailable(available);
+        prefixes = options.prefixes;
+        emailAvailable(options.emailAvailable);
+        phoneMethods(options.methods);
+        phoneMethod(options.preferred);
+        phoneAvailable(options.available);
       }
     } catch (_) {
       if (!_closed && generation == _discoveryGeneration) phoneAvailable(false);
@@ -231,6 +260,9 @@ class OtpDeliveryState with WidgetsBindingObserver {
     remaining.dispose();
     retryable.dispose();
     phoneAvailable.dispose();
+    emailAvailable.dispose();
+    phoneMethods.dispose();
+    phoneMethod.dispose();
     testingAvailable.dispose();
     testCode.dispose();
     revealing.dispose();

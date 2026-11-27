@@ -68,7 +68,7 @@ void testLoginApiSwitcher({
         }),
       );
       final invitation = PendingInvitationStore();
-      if (app == 'guardian-v2') await invitation.save('previous-invitation');
+      if (app == 'guardian-v2') invitation.review = {'claim': 'previous-invitation'};
       await tester.pumpWidget(
         LScope(
           dependencyFactory: (scope) {
@@ -142,7 +142,7 @@ void testLoginApiSwitcher({
         await tap(find.text('Save'));
         await tester.pumpAndSettle();
         expect(auth.pendingChallenge, isNull);
-        expect(invitation.token, isNull);
+        expect(invitation.review, isNull);
         expect(find.byKey(const Key('auth-identifier')), findsOneWidget);
         expect(requests, contains(Uri.parse('$selected/auth/edaya/methods')));
         expect(

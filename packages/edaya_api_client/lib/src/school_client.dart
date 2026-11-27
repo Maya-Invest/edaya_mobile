@@ -91,6 +91,40 @@ class SchoolClient {
     ];
   }
 
+  /// Reads external delivery choices for the active school and recipient profile.
+  Future<Map<String, dynamic>> businessPreferences() =>
+      requestRoute('GET', schoolApiPath(['me', 'messaging']));
+
+  Future<Map<String, dynamic>> updateBusinessPreferences(
+    Map<String, dynamic> changes,
+  ) => requestRoute(
+    'POST',
+    schoolApiPath(['me', 'messaging', 'preferences']),
+    body: changes,
+  );
+
+  Future<String> startBusinessContact(
+    String kind,
+    String value,
+    String locale,
+  ) async {
+    final response = await requestRoute<Map<String, dynamic>>(
+      'POST',
+      schoolApiPath(['me', 'messaging', 'verify']),
+      body: {'kind': kind, 'value': value, 'locale': locale},
+    );
+    return response['challenge'] as String;
+  }
+
+  Future<Map<String, dynamic>> confirmBusinessContact(
+    String challenge,
+    String code,
+  ) => requestRoute(
+    'POST',
+    schoolApiPath(['me', 'messaging', 'confirm']),
+    body: {'challenge': challenge, 'code': code},
+  );
+
   Future<EffectiveGrantsResponse> effectiveGrants() async {
     final response = await _transport.request<Map<String, dynamic>>(
       'GET',

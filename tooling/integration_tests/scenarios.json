@@ -116,6 +116,7 @@
     "teacher-v2.subject.report-card.comment",
     "teacher-v2.homeroom.report-card.comment",
     "teacher-v2.auth.whatsapp",
+    "teacher-v2.invitation.accept",
     "teacher-v2.auth.sms-switch",
     "teacher-v2.daily-attendance.submit",
     "teacher-v2.discipline.correction",

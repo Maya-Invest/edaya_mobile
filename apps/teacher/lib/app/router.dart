@@ -27,6 +27,8 @@ GoRouter createRouter({
   required Listenable routerRefresh,
   required bool Function() isAuthenticated,
   bool Function()? isBootstrapping,
+  PendingInvitationStore? pendingInvitation,
+  Future<void> Function()? onInvitationAccepted,
 }) {
   GoRouter.optionURLReflectsImperativeAPIs = true;
   return GoRouter(
@@ -40,6 +42,15 @@ GoRouter createRouter({
       }
       final loggedIn = isAuthenticated();
       final onLogin = state.matchedLocation == '/login';
+      if (isInvitationRoutePath(state.matchedLocation)) {
+        return demo ? '/home' : null;
+      }
+      if (loggedIn &&
+          onLogin &&
+          pendingInvitation?.resumeAfterLogin == true &&
+          pendingInvitation?.routePath != null) {
+        return pendingInvitation!.routePath;
+      }
       if (!loggedIn && !onLogin) {
         return Uri(
           path: '/login',
@@ -53,6 +64,21 @@ GoRouter createRouter({
     },
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
+      GoRoute(
+        path: '/invite/teacher/:token',
+        builder: (context, state) => InvitationPage(
+          profileKind: 'teacher',
+          token: state.pathParameters['token'] ?? '',
+          routePath: state.uri.path,
+          onContinueToLogin: () async {
+            if (context.mounted) context.go('/login');
+          },
+          onAccepted: () async {
+            await onInvitationAccepted?.call();
+            if (context.mounted) context.go('/home');
+          },
+        ),
+      ),
       GoRoute(path: '/profiles', redirect: (_, state) => _localTarget(state)),
       ShellRoute(
         builder: (context, state, child) =>
@@ -156,8 +182,10 @@ GoRouter createRouter({
           ),
           workspaceRoute(
             path: '/classes/:classId/discipline',
-            builder: (_, s) =>
-                TeacherDisciplinePage(key: ValueKey(s.uri.path), classId: s.pathParameters['classId']!),
+            builder: (_, s) => TeacherDisciplinePage(
+              key: ValueKey(s.uri.path),
+              classId: s.pathParameters['classId']!,
+            ),
           ),
           workspaceRoute(
             path: '/incidents',

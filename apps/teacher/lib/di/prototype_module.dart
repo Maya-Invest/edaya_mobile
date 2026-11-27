@@ -163,6 +163,10 @@ void registerPrototypeDependencies(
                 )),
       permanent: true,
     );
+    scope.put<PendingInvitationStore>(
+      () => PendingInvitationStore(),
+      permanent: true,
+    );
     scope.put<AppSessionController>(
       () => AppSessionController(
         selectFirstProfile: true,
@@ -298,6 +302,9 @@ void registerPrototypeDependencies(
           sessionStorage: scope.find<SessionStorage>(),
           session: scope.find<AppSessionController>(),
           pushNotifications: scope.find<PushNotificationService>(),
+          beforeRestore: demo == null
+              ? scope.find<PendingInvitationStore>().hydrate
+              : null,
           initializeAuthenticatedContext: () =>
               initializeTeacherAuthenticatedContext(scope),
         ),
@@ -326,6 +333,9 @@ void registerPrototypeDependencies(
     () => createRouter(
       demo: demo != null,
       routerRefresh: scope.find<EdayaRouterRefresh>(),
+      pendingInvitation: live ? scope.find<PendingInvitationStore>() : null,
+      onInvitationAccepted: () =>
+          initializeTeacherAuthenticatedContext(scope, findEligibleSchool: false),
       isAuthenticated: () {
         if (live) {
           return scope.find<AppSessionController>().isAuthenticated;

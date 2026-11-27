@@ -311,7 +311,10 @@ Future<void> execute(List<String> args) async {
         Platform.environment['BACKEND_ROOT'] ??
             p.join(root, '.ci/edaya_backend'),
       );
-      await verifyBackend(backend);
+      final allowModified =
+          Platform.environment['BACKEND_ROOT'] != null &&
+          Platform.environment['CI'] != 'true';
+      await verifyBackend(backend, allowModified: allowModified);
       await run([
         'bun',
         'install',

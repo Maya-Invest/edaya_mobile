@@ -39,7 +39,6 @@ class _LiveLoginPage extends LScopedView<LoginController> {
       () => LoginController(
         authClient: scope.find<AuthClient>(),
         session: scope.find<AppSessionController>(),
-        invitationToken: () => scope.find<PendingInvitationStore>().token,
         clearInvitation: scope.find<PendingInvitationStore>().clear,
         defaultEmail: defaultEmail,
         onSignInSuccess: onSignInSuccess,

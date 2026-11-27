@@ -2912,6 +2912,48 @@ abstract class AppLocalizations {
   /// **'We sent a code to {email}.'**
   String verificationCodeSent(String email);
 
+  /// No description provided for @invitationStandardSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'To accept an invitation, switch from your teacher quick-code session to ordinary sign-in.'**
+  String get invitationStandardSignIn;
+
+  /// No description provided for @haveInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'I have an invitation'**
+  String get haveInvitation;
+
+  /// No description provided for @invitationCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation code'**
+  String get invitationCodeLabel;
+
+  /// No description provided for @createAndAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account and accept invitation'**
+  String get createAndAccept;
+
+  /// No description provided for @invitationRateLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Try again in 15 minutes.'**
+  String get invitationRateLimit;
+
+  /// No description provided for @invitationWebRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Open EDaya on the web to accept this invitation.'**
+  String get invitationWebRole;
+
+  /// No description provided for @saveRecoveryCodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Save these recovery codes securely. They are shown only once.'**
+  String get saveRecoveryCodes;
+
   /// No description provided for @invitationTitle.
   ///
   /// In en, this message translates to:
@@ -2942,6 +2984,18 @@ abstract class AppLocalizations {
   /// **'Your account is linked. Opening your family view.'**
   String get invitationSuccess;
 
+  /// No description provided for @openTeacherInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Open EDaya Teacher and enter the same invitation code.'**
+  String get openTeacherInvitation;
+
+  /// No description provided for @openGuardianInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this invitation link in the EDaya app.'**
+  String get openGuardianInvitation;
+
   /// No description provided for @invitationWrongKind.
   ///
   /// In en, this message translates to:
@@ -2951,13 +3005,25 @@ abstract class AppLocalizations {
   /// No description provided for @invitationWrongAccount.
   ///
   /// In en, this message translates to:
-  /// **'This invitation is for a different account. Sign out, then continue with the invited email.'**
+  /// **'You are currently signed in with a different account. Continuing will close your current session.'**
   String get invitationWrongAccount;
+
+  /// No description provided for @invitationWrongAccountNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'You are currently signed in as {account}. Continuing will close your current session.'**
+  String invitationWrongAccountNamed(String account);
+
+  /// No description provided for @invitationConfirmContact.
+  ///
+  /// In en, this message translates to:
+  /// **'I confirm that {contact} is my email address or phone number.'**
+  String invitationConfirmContact(String contact);
 
   /// No description provided for @invitationSignOutSwitch.
   ///
   /// In en, this message translates to:
-  /// **'Sign out and continue'**
+  /// **'Close current session and continue'**
   String get invitationSignOutSwitch;
 
   /// No description provided for @invitationNotFound.
@@ -3728,12 +3794,6 @@ abstract class AppLocalizations {
   /// **'Use a recovery code'**
   String get useRecoveryCode;
 
-  /// No description provided for @saveRecoveryCodes.
-  ///
-  /// In en, this message translates to:
-  /// **'Save these recovery codes securely. They are shown only once.'**
-  String get saveRecoveryCodes;
-
   /// No description provided for @savedRecoveryCodes.
   ///
   /// In en, this message translates to:
@@ -3799,6 +3859,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use the most recent code. Each resend replaces the previous code.'**
   String get useMostRecentCode;
+
+  /// No description provided for @otpDeliveryMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive the code by'**
+  String get otpDeliveryMethod;
+
+  /// No description provided for @sendByWhatsapp.
+  ///
+  /// In en, this message translates to:
+  /// **'Send by WhatsApp'**
+  String get sendByWhatsapp;
 
   /// No description provided for @sendBySms.
   ///
@@ -4121,7 +4193,7 @@ abstract class AppLocalizations {
   /// No description provided for @messagingUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Messaging is currently unavailable for this recipient.'**
+  /// **'Currently unavailable'**
   String get messagingUnavailable;
 
   /// No description provided for @messagingHistory.
@@ -6138,6 +6210,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Justification pending'**
   String get workspaceJustificationPending;
+
+  /// No description provided for @messagingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'School notifications'**
+  String get messagingTitle;
+
+  /// No description provided for @messagingPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone notifications'**
+  String get messagingPhone;
+
+  /// No description provided for @messagingSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in contact'**
+  String get messagingSignIn;
+
+  /// No description provided for @messagingCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified school contact'**
+  String get messagingCustom;
+
+  /// No description provided for @messagingChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify another contact'**
+  String get messagingChange;
+
+  /// No description provided for @messagingPrimaryNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a primary contact in Account security'**
+  String get messagingPrimaryNeeded;
+
+  /// No description provided for @messagingSchoolDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'School default'**
+  String get messagingSchoolDefault;
+
+  /// No description provided for @messagingPrimary.
+  ///
+  /// In en, this message translates to:
+  /// **'Default sign-in contact'**
+  String get messagingPrimary;
+
+  /// No description provided for @messagingMakePrimary.
+  ///
+  /// In en, this message translates to:
+  /// **'Use as default contact'**
+  String get messagingMakePrimary;
+
+  /// No description provided for @messagingVerifyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current contact stays active until you verify the new one.'**
+  String get messagingVerifyHint;
+
+  /// No description provided for @messagingMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone delivery'**
+  String get messagingMethod;
+
+  /// No description provided for @messagingMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No verified contact'**
+  String get messagingMissing;
+
+  /// No description provided for @messagingAlternate.
+  ///
+  /// In en, this message translates to:
+  /// **'Use alternate phone'**
+  String get messagingAlternate;
+
+  /// No description provided for @messagingCooldown.
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait a minute before requesting another code.'**
+  String get messagingCooldown;
 }
 
 class _AppLocalizationsDelegate

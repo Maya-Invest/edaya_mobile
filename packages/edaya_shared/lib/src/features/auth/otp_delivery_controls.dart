@@ -11,8 +11,10 @@ class OtpDeliveryControls extends StatelessWidget {
     required this.state,
     required this.onResend,
     required this.onSms,
+    this.onWhatsApp,
     required this.onRetry,
   });
+  final VoidCallback? onWhatsApp;
   final OtpDeliveryState state;
   final VoidCallback onResend, onSms, onRetry;
   @override
@@ -78,6 +80,11 @@ class OtpDeliveryControls extends StatelessWidget {
             onPressed: state.canResend ? onResend : null,
             child: Text(context.tr.resendCodeButton),
           ),
+          if (status.canWhatsApp)
+            TextButton(
+              onPressed: state.canWhatsApp ? onWhatsApp : null,
+              child: Text(context.tr.sendByWhatsapp),
+            ),
           if (status.canSms)
             TextButton(
               key: const Key('auth-sms'),
@@ -88,4 +95,27 @@ class OtpDeliveryControls extends StatelessWidget {
       );
     });
   }
+}
+
+class OtpMethodPicker extends StatelessWidget {
+  const OtpMethodPicker({super.key, required this.state, required this.contact});
+  final String contact;
+  final OtpDeliveryState state;
+  @override
+  Widget build(BuildContext context) => LWatch(() {
+    final methods = state.eligibleMethods(contact);
+    if (methods.length < 2) return const SizedBox.shrink();
+    return DropdownButtonFormField<String>(
+      decoration: InputDecoration(labelText: context.tr.otpDeliveryMethod),
+      initialValue: state.selectedMethod(contact),
+      items: [
+        for (final method in methods)
+          DropdownMenuItem(
+            value: method,
+            child: Text(method == 'sms' ? 'SMS' : 'WhatsApp'),
+          ),
+      ],
+      onChanged: state.busy() ? null : (value) => state.phoneMethod(value),
+    );
+  });
 }

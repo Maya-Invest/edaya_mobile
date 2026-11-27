@@ -23,6 +23,8 @@ class AccountProfileController extends LevitController
   }) : _session = session,
        _schoolClient = schoolClient;
 
+  AppSessionController get session => _session;
+  SchoolClientFactory get schoolClient => _schoolClient;
   final AppSessionController _session;
   final SchoolClientFactory _schoolClient;
   final Future<void> Function(AccountContactProfile profile)? onProfileSaved;

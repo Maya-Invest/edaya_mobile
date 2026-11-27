@@ -3,105 +3,58 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('parseInvitationDeepLink accepts first-party invite HTTPS URLs', () {
-    final link = parseInvitationDeepLink(
-      Uri.parse('https://staging.app.edayaplus.com/invite/abc123'),
-    );
-    expect(link?.token, 'abc123');
-    expect(
-      parseInvitationDeepLink(
-        Uri.parse(
-          'https://staging.app.school.edayaplus.com/invite/legacy-token',
-        ),
-      )?.token,
-      'legacy-token',
-    );
-  });
-
-  test('parseInvitationDeepLink accepts localhost and emulator hosts', () {
-    expect(
-      parseInvitationDeepLink(
-        Uri.parse('http://localhost:5173/invite/local-token'),
-      )?.token,
-      'local-token',
-    );
-    expect(
-      parseInvitationDeepLink(
-        Uri.parse('http://10.0.2.2:5173/invite/emu-token'),
-      )?.token,
-      'emu-token',
-    );
-  });
-
-  test('parseInvitationDeepLink rejects unknown hosts', () {
-    expect(
-      parseInvitationDeepLink(Uri.parse('https://evil.example/invite/abc123')),
-      isNull,
-    );
-  });
-
-  test('parseInvitationDeepLink accepts in-app path-only URIs', () {
-    expect(
-      parseInvitationDeepLink(Uri.parse('/invite/path-token'))?.token,
-      'path-token',
-    );
-  });
-
-  test('resolveGuardianAuthRedirect keeps invite public before auth', () {
+  test('role-scoped invitation link and sign-in resume keep the invitation path', () {
     expect(
       resolveGuardianAuthRedirect(
         isAuthenticated: false,
-        matchedLocation: '/invite/abc',
-        pendingInvitationToken: 'abc',
+        matchedLocation: '/invite/guardian/sample-token',
       ),
       isNull,
     );
     expect(
       resolveGuardianAuthRedirect(
-        isAuthenticated: false,
-        matchedLocation: '/calendar',
-        pendingInvitationToken: 'abc',
+        isAuthenticated: true,
+        matchedLocation: '/invite/guardian/sample-token',
+        hasSchoolSession: true,
+        linkedStudentsResolved: true,
+        hasLinkedStudents: false,
       ),
-      '/invite/abc',
+      isNull,
+    );
+    expect(
+      resolveGuardianAuthRedirect(
+        isAuthenticated: true,
+        matchedLocation: '/login',
+        resumeInvitation: true,
+        resumeInvitationRoute: '/invite/guardian/sample-token',
+      ),
+      '/invite/guardian/sample-token',
     );
     expect(
       resolveGuardianAuthRedirect(
         isAuthenticated: false,
-        matchedLocation: '/calendar',
-        pendingInvitationToken: null,
+        matchedLocation: '/children',
       ),
       '/login',
     );
   });
 
-  test('resolveGuardianAuthRedirect keeps an authenticated invite route', () {
-    expect(
-      resolveGuardianAuthRedirect(
-        isAuthenticated: true,
-        matchedLocation: '/invite/abc',
-        pendingInvitationToken: 'abc',
-      ),
-      isNull,
-    );
+  test('restart discards the claim and removes legacy preferences', () async {
+    SharedPreferences.setMockInitialValues({'edaya_pending_invitation_token': 'old', 'edaya_pending_invitation_expires_at': 100});
+    final store = PendingInvitationStore()..review = {'claim': 'transient'};
+    final fresh = PendingInvitationStore();
+    await fresh.hydrate();
+    expect(fresh.review, isNull);
+    expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
+    await store.clear();
+    expect(store.review, isNull);
   });
-
-  test('resolveGuardianAuthRedirect returns to invite after auth', () {
-    expect(
-      resolveGuardianAuthRedirect(
-        isAuthenticated: true,
-        matchedLocation: '/login',
-        pendingInvitationToken: 'abc',
-      ),
-      '/invite/abc',
-    );
-  });
-
   test('resolveGuardianAuthRedirect sends unlinked accounts to waiting', () {
     expect(
       resolveGuardianAuthRedirect(
         isAuthenticated: true,
         matchedLocation: '/login',
-        pendingInvitationToken: null,
+        resumeInvitation: false,
       ),
       '/waiting',
     );
@@ -109,7 +62,7 @@ void main() {
       resolveGuardianAuthRedirect(
         isAuthenticated: true,
         matchedLocation: '/calendar',
-        pendingInvitationToken: null,
+        resumeInvitation: false,
       ),
       '/waiting',
     );
@@ -122,7 +75,7 @@ void main() {
         resolveGuardianAuthRedirect(
           isAuthenticated: true,
           matchedLocation: '/login',
-          pendingInvitationToken: null,
+          resumeInvitation: false,
           hasSchoolSession: true,
         ),
         isNull,
@@ -137,7 +90,7 @@ void main() {
           resolveGuardianAuthRedirect(
             isAuthenticated: true,
             matchedLocation: '/profiles',
-            pendingInvitationToken: null,
+            resumeInvitation: false,
             hasSchoolSession: hasSchoolSession,
             linkedStudentsResolved: true,
             needsProfileSelection: needsProfileSelection,
@@ -153,7 +106,7 @@ void main() {
       resolveGuardianAuthRedirect(
         isAuthenticated: true,
         matchedLocation: '/login',
-        pendingInvitationToken: null,
+        resumeInvitation: false,
         hasSchoolSession: true,
         linkedStudentsResolved: true,
         hasLinkedStudents: true,
@@ -164,7 +117,7 @@ void main() {
       resolveGuardianAuthRedirect(
         isAuthenticated: true,
         matchedLocation: '/waiting',
-        pendingInvitationToken: null,
+        resumeInvitation: false,
         hasSchoolSession: true,
         linkedStudentsResolved: true,
         hasLinkedStudents: true,
@@ -180,7 +133,7 @@ void main() {
         resolveGuardianAuthRedirect(
           isAuthenticated: true,
           matchedLocation: '/waiting',
-          pendingInvitationToken: null,
+          resumeInvitation: false,
           hasSchoolSession: true,
           linkedStudentsResolved: true,
         ),
@@ -190,7 +143,7 @@ void main() {
         resolveGuardianAuthRedirect(
           isAuthenticated: true,
           matchedLocation: '/settings',
-          pendingInvitationToken: null,
+          resumeInvitation: false,
           hasSchoolSession: true,
           linkedStudentsResolved: true,
         ),
@@ -206,17 +159,4 @@ void main() {
     },
   );
 
-  test('PendingInvitationStore round-trips a token until cleared', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = PendingInvitationStore();
-    await store.save('invite-1');
-    expect(store.token, 'invite-1');
-
-    final restored = PendingInvitationStore();
-    await restored.hydrate();
-    expect(restored.token, 'invite-1');
-
-    await restored.clear();
-    expect(restored.token, isNull);
-  });
 }
