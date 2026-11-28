@@ -323,7 +323,6 @@ class LiveEvaluationsController extends LevitController
           final gradedByAssessment = <String, int>{};
           for (final result in allResults) {
             if (result['score'] == null &&
-                result['mentionId'] == null &&
                 result['designation'] != 'absent' &&
                 result['designation'] != 'exempt') {
               continue;

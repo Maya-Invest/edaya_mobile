@@ -69,7 +69,8 @@ void main() {
         '/fees/payment/test-refund': tr.paymentKindDisbursement,
         '/scolarite/progress': tr.indicativeAverageAcrossTheSubjectsTracked,
         '/child': tr.photo,
-        '/inbox/avis/demo-amina-survey': tr.familyFeedbackCannotAssess,
+        '/inbox/avis/demo-amina-survey/demo-target-demo-amina-0?studentId=demo-amina':
+            tr.familyFeedbackCannotAssess,
         '/account': tr.settingsTitle,
         '/settings': tr.openAllSettings,
       };
@@ -102,7 +103,7 @@ void main() {
           );
           expect(find.text(tr.paymentReceipt), findsNothing);
         }
-        if (screen.key.endsWith('/demo-amina-survey')) {
+        if (screen.key.startsWith('/inbox/avis/')) {
           expect(
             find.text(
               language == LanguagePreference.fr
@@ -117,7 +118,7 @@ void main() {
                   ? 'Évitez de nommer d’autres élèves.'
                   : 'Please avoid naming other students.',
             ),
-            findsOneWidget,
+            findsNothing,
           );
         }
         expect(tester.takeException(), isNull, reason: screen.key);

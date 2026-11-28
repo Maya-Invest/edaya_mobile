@@ -72,13 +72,11 @@ class _CorrectionDraft {
       ),
       notes = TextEditingController(text: row.notes ?? ''),
       designation = row.designation ?? 'scored',
-      mentionId = row.mentionId,
       deadlineStatus = row.deadlineStatus;
   final LiveMarkRow row;
   final TextEditingController score;
   final TextEditingController notes;
   String designation;
-  String? mentionId;
   String? deadlineStatus;
   bool selected = false;
   void dispose() {
@@ -88,14 +86,12 @@ class _CorrectionDraft {
 
   Map<String, dynamic> get official => {
     'score': row.score,
-    'mentionId': row.mentionId,
     'notes': row.notes,
     'designation': row.designation ?? 'scored',
     'status': row.deadlineStatus,
   };
   Map<String, dynamic> get proposed => {
-    'mentionId': designation == 'scored' ? mentionId : null,
-    'score': designation == 'scored' && mentionId == null
+    'score': designation == 'scored'
         ? double.tryParse(score.text.trim().replaceAll(',', '.'))
         : null,
     'designation': designation,
@@ -155,7 +151,6 @@ class _CorrectionFormState extends State<_CorrectionForm> {
       final proposed = change['proposed'] as Map;
       draft.selected = true;
       draft.designation = proposed['designation'] as String;
-      draft.mentionId = proposed['mentionId'] as String?;
       draft.score.text = proposed['score'] == null
           ? ''
           : formatGradeNumber(proposed['score'] as num);
@@ -168,9 +163,6 @@ class _CorrectionFormState extends State<_CorrectionForm> {
   String pendingValue(Map value) {
     if (value['designation'] == 'absent') return 'Absent';
     if (value['designation'] == 'exempt') return context.tr.marksExempt;
-    if (value['mentionId'] != null) {
-      return widget.controller.mentionLabel(value['mentionId'] as String);
-    }
     return formatGradeNumber(value['score'] as num?);
   }
 
@@ -239,7 +231,6 @@ class _CorrectionFormState extends State<_CorrectionForm> {
                   pendingValue({
                     'designation': locked.designation,
                     'score': locked.score,
-                    'mentionId': locked.mentionId,
                   }),
                 ),
               ),
@@ -267,8 +258,7 @@ class _CorrectionFormState extends State<_CorrectionForm> {
                       ? context.tr.marksAbsent
                       : draft.row.designation == 'exempt'
                       ? context.tr.marksExempt
-                      : draft.row.mentionCode ??
-                            formatGradeNumber(draft.row.score),
+                      : draft.row.formattedScore,
                 ),
               ),
               onChanged: busy
@@ -306,39 +296,7 @@ class _CorrectionFormState extends State<_CorrectionForm> {
                         changed();
                       },
               ),
-              if (draft.designation == 'scored' &&
-                  widget.controller.mentionFirst)
-                DropdownButtonFormField<String>(
-                  initialValue:
-                      widget.controller.mentions.any(
-                        (range) => range['id'] == draft.mentionId,
-                      )
-                      ? draft.mentionId
-                      : null,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: context.tr.gradingMention,
-                  ),
-                  items: [
-                    for (final range in widget.controller.mentions)
-                      DropdownMenuItem(
-                        value: range['id'] as String,
-                        child: Text(
-                          '${range['letter']} — ${range['interpretation']}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: busy
-                      ? null
-                      : (value) {
-                          draft.mentionId = value;
-                          draft.score.clear();
-                          changed();
-                        },
-                ),
-              if (draft.designation == 'scored' &&
-                  !widget.controller.mentionFirst)
+              if (draft.designation == 'scored')
                 TextField(
                   controller: draft.score,
                   enabled: !busy,
@@ -393,12 +351,12 @@ class _CorrectionFormState extends State<_CorrectionForm> {
           ),
           for (final draft in selected)
             Text(
-              '${draft.row.fullName}: ${draft.row.mentionCode ?? (draft.row.designation == 'absent'
-                      ? context.tr.marksAbsent
-                      : draft.row.designation == 'exempt'
-                      ? context.tr.marksExempt
-                      : formatGradeNumber(draft.row.score))} → ${draft.designation == 'scored'
-                  ? (draft.mentionId == null ? draft.score.text : widget.controller.mentionLabel(draft.mentionId!))
+              '${draft.row.fullName}: ${(draft.row.designation == 'absent'
+                  ? context.tr.marksAbsent
+                  : draft.row.designation == 'exempt'
+                  ? context.tr.marksExempt
+                  : draft.row.formattedScore)} → ${draft.designation == 'scored'
+                  ? draft.score.text
                   : draft.designation == 'absent'
                   ? context.tr.marksAbsent
                   : context.tr.marksExempt} · ${draft.notes.text}',

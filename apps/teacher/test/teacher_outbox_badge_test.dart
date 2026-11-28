@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:edaya_api_client/edaya_api_client.dart' as api;
 
 import 'package:edaya_shared/edaya_shared.dart';
 import 'package:edaya_teacher_v2/features/offline/teacher_outbox_controller.dart';
@@ -15,9 +16,68 @@ class DelayedSummaryStore extends InMemoryTeacherOutboxStore {
   }
 }
 
+class _MarkTransport implements api.Transport {
+  final writes = <Map<String, dynamic>>[];
+  @override
+  Future<T> request<T>(
+    String method,
+    String path, {
+    api.TransportRequestOptions? options,
+  }) async {
+    writes.add(Map<String, dynamic>.from(options!.body as Map));
+    return <String, dynamic>{} as T;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test(
+    'two reconnects preserve rejected legacy work and send numeric zero once',
+    () async {
+      final store = InMemoryTeacherOutboxStore(), transport = _MarkTransport();
+      final controller = TeacherOutboxController(
+        outboxStore: store,
+        schoolClient: () => api.createSchoolClient(transport),
+      );
+      controller.onInit();
+      addTearDown(controller.onClose);
+      for (final (id, kind, payload) in [
+        ('zero', TeacherOutboxKind.mark, {'score': 0, 'mentionId': 'old'}),
+        ('mention', TeacherOutboxKind.mark, {'mentionId': 'old'}),
+        (
+          'activity',
+          TeacherOutboxKind.attendance,
+          {'activitySessionId': 'retired'},
+        ),
+      ]) {
+        await store.enqueue(
+          buildTeacherOutboxEntry(
+            id: id,
+            kind: kind,
+            idempotencyKey: id,
+            payload: payload,
+          ),
+        );
+      }
+      expect(await controller.syncPending(), 1);
+      expect(await controller.syncPending(), 0);
+      expect(transport.writes, [
+        {'score': 0},
+      ]);
+      expect(
+        controller.conflicts.value.map((e) => e.id),
+        unorderedEquals(['mention', 'activity']),
+      );
+      expect(
+        controller.conflicts.value.every(
+          (e) => e.state == TeacherOutboxState.rejected,
+        ),
+        isTrue,
+      );
+      expect((await store.findEntry('mention'))!.payload, {'mentionId': 'old'});
+    },
+  );
   test(
     'switching profiles clears the badge and discards a late count',
     () async {

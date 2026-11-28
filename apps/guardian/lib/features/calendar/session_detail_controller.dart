@@ -48,7 +48,6 @@ class SessionDetailController extends LevitController
   final assessmentMark = LxVar<Map<String, dynamic>?>(null);
   final assessmentMaxScore = LxVar<double?>(null);
   final assessmentCoefficient = LxVar<double?>(null);
-  final activityNotes = LxVar<String?>(null);
   final errorMessage = LxVar('');
 
   @override
@@ -63,7 +62,6 @@ class SessionDetailController extends LevitController
     autoDispose(assessmentMark);
     autoDispose(assessmentMaxScore);
     autoDispose(assessmentCoefficient);
-    autoDispose(activityNotes);
     autoDispose(errorMessage);
     for (final stream in [
       _studentContext.activeStudent.stream,
@@ -99,7 +97,6 @@ class SessionDetailController extends LevitController
     assessmentMark(null);
     assessmentMaxScore(null);
     assessmentCoefficient(null);
-    activityNotes(null);
     errorMessage('');
     if (selection == null) return;
     final abort = _abort = Completer<void>();
@@ -109,7 +106,7 @@ class SessionDetailController extends LevitController
           'studentId': selection.studentId,
           'academicYearId': selection.academicYearId,
           'occurrenceId': sessionId,
-          if (const {'lesson', 'assessment', 'activity'}.contains(kindHint))
+          if (const {'lesson', 'assessment'}.contains(kindHint))
             'kind': kindHint,
         }, abortTrigger: abort.future);
         if (!isCurrent()) return;
@@ -134,7 +131,8 @@ class SessionDetailController extends LevitController
         final record = row['attendance'] as Map<String, dynamic>?;
         final note = row['logbook'] as Map<String, dynamic>?;
         final assessment = row['assessment'] as Map<String, dynamic>?;
-        if (record != null) attendance(AttendanceRecord.fromJson(record));
+        if (record != null && AttendanceRecord.isSupported(record))
+          attendance(AttendanceRecord.fromJson(record));
         if (note != null) {
           logbook(
             LogbookEntry(
@@ -164,7 +162,6 @@ class SessionDetailController extends LevitController
           assessmentCoefficient((assessment['coefficient'] as num).toDouble());
           assessmentMark(assessment['mark'] as Map<String, dynamic>?);
         }
-        activityNotes(row['activityNotes'] as String?);
         session(resolved);
       } on Object catch (error) {
         if (!isCurrent()) return;
@@ -210,8 +207,12 @@ class AttendanceListController extends LevitController
       try {
         final client = _schoolClient();
         final rows = await client.attendance.listAll(studentScope(studentId));
-        final parsed = rows.map(AttendanceRecord.fromJson).toList()
-          ..sort((a, b) => b.date.compareTo(a.date));
+        final parsed =
+            rows
+                .where(AttendanceRecord.isSupported)
+                .map(AttendanceRecord.fromJson)
+                .toList()
+              ..sort((a, b) => b.date.compareTo(a.date));
         records(parsed);
 
         final sessionIds = parsed.map((record) => record.occurrenceId).toSet();
@@ -250,20 +251,10 @@ Future<String> _resolveOccurrenceTitle(
   switch (kind) {
     case 'daily':
       return systemL10n().dailyAttendance;
-    case 'activity':
-      try {
-        final session = await client.activitySessions.get(occurrenceId);
-        return session['displayLabel'] as String? ??
-            session['title'] as String? ??
-            occurrenceId;
-      } on api.ApiError catch (error) {
-        if (error.status != 404) rethrow;
-      }
-      return occurrenceId;
     case 'assessment':
       final assessment = await client.assessments.get(occurrenceId);
       return assessment['title'] as String? ?? occurrenceId;
-    default:
+    case 'lesson':
       try {
         final session = await client.lessonSessions.get(occurrenceId);
         return session['displayLabel'] as String? ??
@@ -272,6 +263,8 @@ Future<String> _resolveOccurrenceTitle(
       } on api.ApiError catch (error) {
         if (error.status != 404) rethrow;
       }
+      return occurrenceId;
+    default:
       return occurrenceId;
   }
 }

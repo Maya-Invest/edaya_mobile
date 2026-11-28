@@ -43,7 +43,7 @@ void main() {
         '/home': tr.teachingProgressTab,
         '/evaluations/create': tr.createAssessment,
         '/evaluations/avis': tr.teacherTaskFamilyFeedback,
-        '/evaluations/avis/demo-feedback': tr.feedbackClarity,
+        '/evaluations/avis/demo-math-feedback': 'Clarté des consignes',
         '/session/demo-math-a-lesson-1': tr.rollAttendance,
         '/incidents/new': tr.searchForAStudent,
         '/account/settings': tr.settingsTitle,

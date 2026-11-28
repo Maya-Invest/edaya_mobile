@@ -381,7 +381,9 @@ class _ClaimFormState extends State<_ClaimForm> {
                             color: Theme.of(
                               context,
                             ).colorScheme.errorContainer.withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(
+                              EdayaTokens.radiusControl,
+                            ),
                           ),
                           child: Text(
                             currentAccount != null && currentAccount.isNotEmpty

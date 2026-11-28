@@ -59,10 +59,6 @@ EntityQuery assignmentsForLessonSessions(List<String> lessonSessionIds) {
   return recordsForFieldIds('lessonSessionId', lessonSessionIds);
 }
 
-EntityQuery assignmentsForActivitySessions(List<String> activitySessionIds) {
-  return recordsForFieldIds('activitySessionId', activitySessionIds);
-}
-
 EntityQuery assignmentsForAssessments(List<String> assessmentIds) {
   return recordsForFieldIds('assessmentId', assessmentIds);
 }
@@ -80,9 +76,9 @@ EntityQuery attendanceForOccurrence({
   required String occurrenceId,
 }) {
   final field = switch (kind) {
-    'activity' => 'activitySessionId',
     'assessment' => 'assessmentId',
-    _ => 'lessonSessionId',
+    'lesson' => 'lessonSessionId',
+    _ => throw UnsupportedError('Unsupported attendance occurrence'),
   };
   return recordsForFieldIds(field, [occurrenceId]);
 }

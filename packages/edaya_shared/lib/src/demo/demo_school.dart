@@ -172,7 +172,9 @@ class DemoSchool {
         if (method == 'GET' && uri.path == '/core/teacher/logbook') {
           return teacherLogbook(body);
         }
-        if (method == 'GET' && (uri.path == '/core/teacher/incidents' || uri.path == '/core/teacher/incidents/detail')) {
+        if (method == 'GET' &&
+            (uri.path == '/core/teacher/incidents' ||
+                uri.path == '/core/teacher/incidents/detail')) {
           return teacherIncidents(body, detail: parts.last == 'detail');
         }
         if (uri.path == '/core/teacher/feedback/summaries' && method == 'GET') {
@@ -233,14 +235,12 @@ class DemoSchool {
         }
         if (uri.path == '/core/guardian/child-choices') return childChoices();
         if (uri.path == '/core/guardian/feedback/campaigns' &&
-            linked(body['studentId'])) {
+            (body['studentId'] == null || linked(body['studentId']))) {
           return {
-            'items':
-                (familyQuery('list-guardian-family-feedback-campaigns', {})
-                        as List)
-                    .whereType<Row>()
-                    .where((row) => row['studentId'] == body['studentId'])
-                    .toList(),
+            'items': familyQuery(
+              'list-guardian-family-feedback-campaigns',
+              body,
+            ),
           };
         }
         if (uri.path == '/core/guardian/home/highlights' &&

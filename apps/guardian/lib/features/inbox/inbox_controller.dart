@@ -16,10 +16,10 @@ class InboxController extends RecipientInboxController {
   final campaignsLoading = LxVar(false);
   final campaignsError = LxVar('');
   int _generation = 0;
-  (String?, String?, String?, String?)? _selection;
+  GuardianPupilSelection? _selection;
 
   int get openCampaignCount =>
-      campaigns.value.where((item) => item.slotState == 'open').length;
+      campaigns.value.where((item) => item.hasOpenTargets).length;
 
   @override
   void onInit() {
@@ -27,38 +27,33 @@ class InboxController extends RecipientInboxController {
     autoDispose(campaigns);
     autoDispose(campaignsLoading);
     autoDispose(campaignsError);
-    autoDispose(
-      _students.activeStudent.stream.listen((_) => unawaited(refreshRelated())),
-    );
+    for (final changes in [
+      _students.activeStudent.stream,
+      _students.isLoading.stream,
+      _students.linkedStudentsResolved.stream,
+    ]) {
+      autoDispose(changes.listen((_) => unawaited(refreshRelated())));
+    }
   }
 
   @override
   Future<void> refreshRelated() async {
     final generation = ++_generation;
-    final grants = session.grants.value;
-    final student = _students.activeStudentId;
-    final key = (
-      session.user.value?.id,
-      grants?.schoolId,
-      grants?.actorId,
-      student,
-    );
-    if (_selection != key || !hasRecipient) campaigns(const []);
-    _selection = key;
+    final selection = hasRecipient ? _students.verifiedSelection : null;
+    if (_selection != selection || selection == null) campaigns(const []);
+    _selection = selection;
     campaignsError('');
-    campaignsLoading(hasRecipient);
-    if (!hasRecipient) return;
+    campaignsLoading(selection != null);
+    if (selection == null) return;
     bool current() =>
+        !isClosed &&
         hasRecipient &&
         _generation == generation &&
-        _students.activeStudentId == student &&
-        session.grants.value?.actorId == key.$3 &&
-        session.grants.value?.schoolId == key.$2 &&
-        session.user.value?.id == key.$1;
+        _students.verifiedSelection == selection;
     try {
       final result = await listGuardianFamilyFeedbackCampaigns(
         schoolClient(),
-        studentId: student,
+        studentId: selection.studentId,
       );
       if (current()) campaigns(result);
     } catch (error) {

@@ -515,7 +515,7 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
             padding: const EdgeInsets.all(PrototypeSpacing.md),
             children: [
               Text(
-                '${evaluation.classLabel} · ${evaluation.subjectLabel} · ${controller.mentionFirst ? context.tr.gradingMention : 'max ${formatGradeNumber(evaluation.maxScore)}'}',
+                '${evaluation.classLabel} · ${evaluation.subjectLabel} · max ${formatGradeNumber(evaluation.maxScore)}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               Text(
@@ -526,8 +526,7 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
               if (controller.marksStatus.value == 'submitted')
                 MarksCorrectionsPanel(controller: controller),
               if (controller.marksStatus.value == 'draft') ...[
-                if (!controller.mentionFirst)
-                  Text(context.tr.confirmEachMarkWithEnterOrNext),
+                Text(context.tr.confirmEachMarkWithEnterOrNext),
                 FilledButton(
                   onPressed:
                       !controller.writing.value &&
@@ -536,7 +535,6 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
                           controller.students.value.every(
                             (r) =>
                                 r.score != null ||
-                                r.mentionId != null ||
                                 ['absent', 'exempt'].contains(r.designation),
                           )
                       ? controller.submitMarks
@@ -556,12 +554,11 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
                 Wrap(
                   spacing: PrototypeSpacing.sm,
                   children: [
-                    if (!controller.mentionFirst)
-                      OutlinedButton(
-                        onPressed: () =>
-                            controller.fillUngraded(evaluation.maxScore),
-                        child: Text(context.tr.fillWithMaximumScore),
-                      ),
+                    OutlinedButton(
+                      onPressed: () =>
+                          controller.fillUngraded(evaluation.maxScore),
+                      child: Text(context.tr.fillWithMaximumScore),
+                    ),
                     OutlinedButton(
                       onPressed: controller.clearUnlocked,
                       child: Text(context.tr.teacherSignatureClear),
@@ -591,7 +588,6 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
                                       : mark.fullName,
                                 ),
                                 if (mark.score == null &&
-                                    mark.mentionId == null &&
                                     ![
                                       'absent',
                                       'exempt',
@@ -636,89 +632,39 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
                               ),
                             ),
                           ),
-                          if (controller.mentionFirst)
-                            Flexible(
-                              child: DropdownButtonFormField<String>(
-                                key: ValueKey(
-                                  '${mark.studentId}-${mark.mentionId}',
-                                ),
-                                isExpanded: true,
-                                initialValue:
-                                    controller.mentions.any(
-                                      (range) => range['id'] == mark.mentionId,
-                                    )
-                                    ? mark.mentionId
-                                    : null,
-                                decoration: InputDecoration(
-                                  labelText: context.tr.gradingMention,
-                                  helperText: mark.score != null
-                                      ? '${mark.score} / ${formatGradeNumber(evaluation.maxScore)}'
-                                      : !controller.mentions.any(
-                                          (range) =>
-                                              range['id'] == mark.mentionId,
-                                        )
-                                      ? mark.mentionCode
-                                      : null,
-                                  isDense: true,
-                                ),
-                                items: [
-                                  for (final range in controller.mentions)
-                                    DropdownMenuItem(
-                                      value: range['id'] as String,
-                                      child: Text(
-                                        '${range['letter']} — ${range['interpretation']}',
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                ],
-                                onChanged:
-                                    mark.marksLocked ||
-                                        controller.submitting.value
-                                    ? null
-                                    : (id) => controller.saveScore(
-                                        mark.studentId,
-                                        null,
-                                        mentionId: id,
-                                      ),
+                          SizedBox(
+                            width: 72,
+                            child: TextFormField(
+                              key: ValueKey('${mark.studentId}-${mark.score}'),
+                              initialValue:
+                                  controller.pendingScoreInputs.value[mark
+                                      .studentId] ??
+                                  mark.score?.toString() ??
+                                  '',
+                              enabled:
+                                  !mark.marksLocked &&
+                                  !controller.submitting.value,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              textInputAction: TextInputAction.next,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                border: const OutlineInputBorder(),
+                                hintText: '—',
+                                helperText: mark.mentionCode,
                               ),
-                            )
-                          else
-                            SizedBox(
-                              width: 72,
-                              child: TextFormField(
-                                key: ValueKey(
-                                  '${mark.studentId}-${mark.score}',
-                                ),
-                                initialValue:
-                                    controller.pendingScoreInputs.value[mark
-                                        .studentId] ??
-                                    mark.score?.toString() ??
-                                    '',
-                                enabled:
-                                    !mark.marksLocked &&
-                                    !controller.submitting.value,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
-                                textInputAction: TextInputAction.next,
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  border: const OutlineInputBorder(),
-                                  hintText: '—',
-                                  helperText: mark.mentionCode,
-                                ),
-                                onChanged: (value) => controller
-                                    .trackScoreInput(mark.studentId, value),
-                                onFieldSubmitted: (value) {
-                                  controller.saveScoreText(
-                                    mark.studentId,
-                                    value,
-                                  );
-                                },
-                                onEditingComplete: () {},
+                              onChanged: (value) => controller.trackScoreInput(
+                                mark.studentId,
+                                value,
                               ),
+                              onFieldSubmitted: (value) {
+                                controller.saveScoreText(mark.studentId, value);
+                              },
+                              onEditingComplete: () {},
                             ),
+                          ),
                         ],
                       ),
                     ),

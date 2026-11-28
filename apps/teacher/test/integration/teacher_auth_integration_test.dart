@@ -42,13 +42,18 @@ Future<void> waitForRouteExit(WidgetTester tester, Finder page) async {
   expect(page, findsNothing);
 }
 
-Future<void> expectAutofilledCode(
+Future<void> enterTestCode(
   WidgetTester tester,
   String expected, {
   String field = 'auth-code',
 }) async {
   final finder = find.byKey(Key(field));
   final input = tester.widget<TextFormField>(finder).controller!;
+  final action = find.byKey(const Key('auth-test-reveal'));
+  await until(tester, action);
+  expect(input.text, isEmpty);
+  await tester.ensureVisible(action);
+  await tester.tap(action);
   final deadline = DateTime.now().add(const Duration(seconds: 15));
   while (input.text != expected && DateTime.now().isBefore(deadline)) {
     await tester.pump(const Duration(milliseconds: 100));
@@ -58,7 +63,6 @@ Future<void> expectAutofilledCode(
     tester.element(finder),
   )!.testCodeAutofilled;
   await until(tester, find.text(notice));
-  expect(find.byKey(const Key('auth-test-reveal')), findsNothing);
   expect(find.byKey(const Key('auth-test-copy')), findsNothing);
   expect(find.byKey(const Key('auth-test-code')), findsNothing);
 }
@@ -117,7 +121,7 @@ Future<void> main() async {
       'email',
       since,
     );
-    await expectAutofilledCode(tester, code);
+    await enterTestCode(tester, code);
     await submitAuth(tester);
     await until(tester, find.byType(HomePage));
     expect(scope.find<AppSessionController>().hasSchoolSession, isTrue);
@@ -298,11 +302,7 @@ Future<void> main() async {
         await tester.tap(find.byKey(const Key('auth-link-submit')));
         await until(tester, find.byKey(const Key('auth-link-code')));
         final linkingCode = await capturedOtp(phone, 'whatsapp', since);
-        await expectAutofilledCode(
-          tester,
-          linkingCode,
-          field: 'auth-link-code',
-        );
+        await enterTestCode(tester, linkingCode, field: 'auth-link-code');
         await tester.ensureVisible(find.byKey(const Key('auth-link-submit')));
         await tester.tap(find.byKey(const Key('auth-link-submit')));
         await until(tester, find.text(phone));
@@ -365,7 +365,7 @@ Future<void> main() async {
         } finally {
           await setIntegrationClockOffset(Duration.zero);
         }
-        await expectAutofilledCode(tester, code);
+        await enterTestCode(tester, code);
         await tester.ensureVisible(find.byKey(const Key('auth-submit')));
         await submitAuth(tester);
         await until(tester, find.byType(HomePage));

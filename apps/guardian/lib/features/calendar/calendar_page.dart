@@ -21,7 +21,6 @@ import 'calendar_controller.dart';
 
 HomeDayCategory _categoryForKind(String kind) {
   return switch (kind) {
-    'activity' => HomeDayCategory.activity,
     'assessment' => HomeDayCategory.assessment,
     _ => HomeDayCategory.lesson,
   };

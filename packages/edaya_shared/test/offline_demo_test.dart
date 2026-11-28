@@ -51,6 +51,11 @@ void main() {
         };
       }
       section['comment'] = 'Commentaire conservé';
+      final oldSlot = (school['surveys'] as List).first;
+      oldSlot.remove('targetId');
+      oldSlot['slotState'] = 'completed';
+      oldSlot['receipt'] = {'completedAt': '2026-10-20'};
+      school['surveys'] = [oldSlot];
       await db.update('school', {'body': jsonEncode(school)}, where: 'id = 1');
       await db.setVersion(1);
       await db.close();
@@ -67,6 +72,17 @@ void main() {
         demoGrade(16)['mention'],
       );
       expect(updated['sectionResults'][0]['comment'], 'Commentaire conservé');
+      await store.close();
+      store = (await DemoStore.resume(DemoRole.guardian))!;
+      final campaigns = await listGuardianFamilyFeedbackCampaigns(
+        createEdayaSchoolClient(store.auth),
+        studentId: 'demo-amina',
+      );
+      expect(campaigns.single.completed, 1);
+      expect(campaigns.single.targets.map((t) => t.state), [
+        'completed',
+        'open',
+      ]);
     },
   );
 
@@ -256,15 +272,19 @@ void main() {
           '%PDF',
         );
       }
-      final survey = (await listGuardianFamilyFeedbackCampaigns(client))
-          .where((s) => s.slotState == 'open' && s.studentId == 'demo-amina')
-          .single;
+      final survey = (await listGuardianFamilyFeedbackCampaigns(
+        client,
+        studentId: 'demo-amina',
+      )).where((s) => s.hasOpenTargets).single;
       final receipt = await client.submitFamilyFeedbackResponse({
-        'studentId': survey.studentId,
+        'studentId': survey.targets.first.studentId,
+        'targetId': survey.targets.first.id,
+        'requestId': 'offline-demo-response',
         'campaignId': survey.campaignId,
         'answers': {'clarity': 4},
       });
-      expect(receipt['slotState'], 'completed');
+      expect(receipt['status'], 'completed');
+      expect(receipt['alreadyCompleted'], false);
       final photo = await uploadProfilePhoto(
         client: client,
         schoolId: 'demo-school',

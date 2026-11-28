@@ -167,7 +167,7 @@ To run a local release build with the picker, use `flutter run --release --dart-
 
 ### Dev credentials
 
-Use the backend `bun repo dev` server for local captured email, WhatsApp and SMS. Teacher_v2 debug builds fill the verification field automatically when the local server advertises test OTP access. Tap Verify to submit. Web and other Flutter clients use explicit Show test code and Copy controls with `PUBLIC_TEST_OTP_ACCESS=true` or `--dart-define=TEST_OTP_ACCESS=true` respectively. CI uses the separate internal testing composition and a private captured mailbox; normal staging/production builds omit testing access.
+Use the backend `bun repo dev` server for local captured email, WhatsApp and SMS. Both apps provide **Enter test code** to fill the input on tap. Tap Verify separately. Teacher enables discovery in debug by default, and Guardian opts in with `TEST_OTP_ACCESS=true`. CI uses the separate internal testing composition and a private captured mailbox; normal staging/production builds omit testing access.
 
 | App | Email define | Default |
 |-----|--------------|---------|
@@ -224,7 +224,7 @@ Shared integration tests live in `tooling/integration_tests`. They use `edaya_au
 
 **PR CI** resolves one backend destination commit, generates both contracts, starts that exact backend and runs API, guardian and teacher integrations. `BACKEND_CHECKOUT_TOKEN` needs backend contents:read. See [CI setup](docs/reference/ci-setup.md).
 
-Use the backend `bun repo dev` server for local captured email, WhatsApp and SMS. Teacher_v2 debug builds fill the verification field automatically when the local server advertises test OTP access. Tap Verify to submit. Web and other Flutter clients use explicit Show test code and Copy controls with `PUBLIC_TEST_OTP_ACCESS=true` or `--dart-define=TEST_OTP_ACCESS=true` respectively. CI uses the separate internal testing composition and a private captured mailbox; normal staging/production builds omit testing access.
+Use the backend `bun repo dev` server for local captured email, WhatsApp and SMS. Both apps provide **Enter test code** to fill the input on tap. Tap Verify separately. Teacher enables discovery in debug by default, and Guardian opts in with `TEST_OTP_ACCESS=true`. CI uses the separate internal testing composition and a private captured mailbox; normal staging/production builds omit testing access.
 
 ```bash
 # With local API on :9999 and demo teacher seeded

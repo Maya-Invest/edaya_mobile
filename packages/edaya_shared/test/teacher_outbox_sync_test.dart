@@ -4,6 +4,52 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
+    'legacy mark batches reject mention-only values before delivery and preserve numeric zero',
+    () async {
+      final transport = _RecordingTransport();
+      final client = createSchoolClient(transport);
+      TeacherOutboxEntry batch(Map<String, dynamic> row) =>
+          buildTeacherOutboxEntry(
+            id: 'retry',
+            kind: TeacherOutboxKind.mark,
+            idempotencyKey: 'retry',
+            payload: {
+              'requestId': 'retry',
+              'results': [
+                {'score': 0, 'mentionId': null},
+                row,
+              ],
+            },
+          );
+      for (var reconnect = 0; reconnect < 2; reconnect++) {
+        await expectLater(
+          syncTeacherOutboxEntry(client, batch({'mentionId': 'A'})),
+          throwsA(isA<RetiredTeacherWrite>()),
+        );
+      }
+      expect(transport.bodies, isEmpty);
+      await syncTeacherOutboxEntry(
+        client,
+        batch({'designation': 'absent', 'mentionId': 'A'}),
+      );
+      expect(transport.bodies.single['results'], [
+        {'score': 0},
+        {'designation': 'absent'},
+      ]);
+      final retired = buildTeacherOutboxEntry(
+        id: 'retired',
+        kind: TeacherOutboxKind.attendance,
+        idempotencyKey: 'retired',
+        payload: {'activitySessionId': 'old'},
+      );
+      await expectLater(
+        syncTeacherOutboxEntry(client, retired),
+        throwsA(isA<RetiredTeacherWrite>()),
+      );
+      expect(transport.bodies, hasLength(1));
+    },
+  );
+  test(
     'batch marks replay unchanged alongside legacy single entries',
     () async {
       final transport = _RecordingTransport();

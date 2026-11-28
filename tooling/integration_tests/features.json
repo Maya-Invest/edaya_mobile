@@ -59,6 +59,10 @@
             "scenarios": ["guardian-v2.auth.api-switcher"]
           },
           {
+            "id": "guardian-v2.authentication.language",
+            "scenarios": ["guardian-v2.auth.language"]
+          },
+          {
             "id": "guardian-v2.authentication.email",
             "scenarios": [
               "guardian-v2.auth.email"
@@ -251,6 +255,7 @@
           "/message/:id",
           "/inbox/avis",
           "/inbox/avis/:campaignId",
+          "/inbox/avis/:campaignId/:targetId",
           "/inbox/conversation/:conversationId"
         ],
         "actions": [
@@ -270,7 +275,7 @@
           {
             "id": "guardian-v2.communications.feedback",
             "scenarios": [
-              "guardian-v2.feedback.submit"
+              "guardian-v2.feedback.target-submit"
             ]
           },
           {
@@ -315,6 +320,7 @@
     ],
     "widgetScenarios": [
       "guardian-v2.auth.api-switcher",
+      "guardian-v2.auth.language",
       "guardian-v2.coverage.routes",
       "guardian-v2.settings.persist"
     ]
@@ -603,7 +609,7 @@
           {
             "id": "teacher-v2.communications.feedback",
             "scenarios": [
-              "teacher-v2.feedback.read"
+              "teacher-v2.feedback.published-target"
             ]
           },
           {

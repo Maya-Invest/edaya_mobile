@@ -2038,6 +2038,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Confidential and aggregated. This is not an academic assessment.';
 
   @override
+  String get familyFeedbackSubmitFailed =>
+      'We couldn’t confirm your response. Try again.';
+
+  @override
+  String get familyFeedbackLoadFailed => 'Couldn’t load feedback results.';
+
+  @override
   String get familyFeedbackSubmit => 'Submit';
 
   @override
@@ -2274,7 +2281,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Test mode is on. Your verification code was filled in automatically.';
 
   @override
-  String get showTestCode => 'Show test code';
+  String get retiredActivityAttendance =>
+      'Attendance for a retired activity cannot be submitted.';
+
+  @override
+  String get showTestCode => 'Enter test code';
 
   @override
   String get copyTestCode => 'Copy';

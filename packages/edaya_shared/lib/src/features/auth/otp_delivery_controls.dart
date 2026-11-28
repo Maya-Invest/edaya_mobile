@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:levit_flutter/levit_flutter.dart';
 import '../../l10n/l10n_extension.dart';
 import 'otp_delivery_state.dart';
@@ -28,28 +27,13 @@ class OtpDeliveryControls extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!state.usesTestAutofill && state.canReveal) ...[
+          if (state.canReveal) ...[
             Text(context.tr.testingOnly),
             OutlinedButton(
               key: const Key('auth-test-reveal'),
               onPressed: state.revealing.value ? null : () => state.reveal(),
               child: Text(context.tr.showTestCode),
             ),
-            if (state.testCode.value.isNotEmpty)
-              Row(
-                children: [
-                  Text(state.testCode.value, key: const Key('auth-test-code')),
-                  TextButton(
-                    key: const Key('auth-test-copy'),
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        ClipboardData(text: state.testCode.value),
-                      );
-                    },
-                    child: Text(context.tr.copyTestCode),
-                  ),
-                ],
-              ),
             if (state.revealFailed.value) Text(context.tr.testCodeUnavailable),
           ],
           if (state.retryable.value)
@@ -98,7 +82,11 @@ class OtpDeliveryControls extends StatelessWidget {
 }
 
 class OtpMethodPicker extends StatelessWidget {
-  const OtpMethodPicker({super.key, required this.state, required this.contact});
+  const OtpMethodPicker({
+    super.key,
+    required this.state,
+    required this.contact,
+  });
   final String contact;
   final OtpDeliveryState state;
   @override

@@ -264,20 +264,12 @@ class _CampaignList extends StatelessWidget {
       itemBuilder: (context, i) {
         final item = campaigns[i];
         final selected = selectedId == item.campaignId;
-        final title = item.context?.subjectName.isNotEmpty == true
-            ? '${item.context!.subjectName} · ${item.context!.teacherName}'
-            : context.tr.familyFeedbackTitle;
-        final subtitle =
-            item.slotState == 'completed' ||
-                item.slotState == 'already_completed'
-            ? context.tr.familyFeedbackSlotCompleted
-            : item.slotState == 'open'
-            ? context.tr.familyFeedbackSlotOpen
-            : context.tr.familyFeedbackClosed;
+        final title = item.title;
+        final subtitle = '${item.completed} / ${item.total}';
         return ListRow(
           title: title,
           subtitle: subtitle,
-          unread: item.slotState == 'open',
+          unread: item.hasOpenTargets,
           selected: selected,
           leading: Container(
             padding: const EdgeInsets.all(8),
@@ -288,8 +280,12 @@ class _CampaignList extends StatelessWidget {
             child: const Icon(Icons.campaign_outlined, size: 20),
           ),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () =>
-              context.push('/inbox/avis/${item.campaignId}', extra: item),
+          onTap: () async {
+            await context.push(
+              '/inbox/avis/${Uri.encodeComponent(item.campaignId)}',
+            );
+            if (!controller.isClosed) await controller.refreshRelated();
+          },
         );
       },
     );

@@ -357,24 +357,31 @@ extension DemoTeaching on DemoSchool {
       case 'get-teacher-family-feedback-result':
         final result = {
           'campaignId': 'demo-feedback',
+          'campaignTitle': 'Avis des familles',
+          'targetId': 'demo-math-feedback',
+          'className': '6e A',
+          'subjectName': 'Mathématiques',
           'classGroupId': 'demo-class-a',
           'classSubjectId': 'demo-math-a',
           'academicYearId': year,
           'academicPeriodId': 'demo-t1',
           'eligibleSlotCount': 12,
-          'completedSlotCount': 9,
-          'responseRate': 0.75,
+          'completedSlotCount': 10,
+          'responseRate': 10 / 12,
           'overallSuppressed': false,
           'themes': 'Les familles apprécient les exercices de révision.',
           'questions': [
             {
               'questionId': 'clarity',
+              'questionLabel': 'Clarté des consignes',
               'suppressed': false,
-              'nScored': 9,
-              'distribution': {'4': 3, '5': 6},
+              'nScored': 10,
+              'distribution': {'4': 3, '5': 7},
             },
           ],
         };
+        if (!name.startsWith('list') && b['targetId'] != result['targetId'])
+          throw ApiError(404, name);
         return name.startsWith('list') ? [result] : result;
       default:
         throw ApiError(404, name);
@@ -538,7 +545,6 @@ extension DemoTeaching on DemoSchool {
               .where(
                 (r) =>
                     r['score'] != null ||
-                    r['mentionId'] != null ||
                     ['absent', 'exempt'].contains(r['designation']),
               )
               .map((r) => r['studentId'])

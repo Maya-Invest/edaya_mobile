@@ -48,6 +48,7 @@ Future<Map<String, dynamic>> createFeedbackFixture(
   required String teacherId,
   required String classGroupId,
   required String academicYearId,
+  Iterable<String> additionalClassGroupIds = const [],
 }) async {
   final client = owner.schoolClient;
   final assignments = await client.teacherAssignments.list({
@@ -73,19 +74,39 @@ Future<Map<String, dynamic>> createFeedbackFixture(
   if (periods.isEmpty) throw StateError('Required academic period missing');
   final periodId = periods.last['id'] as String;
   final id = fixtureId('feedback');
-  final moderator = (await client.effectiveGrants()).actorId;
+  final options = await client.getStaffFeedbackOptions({
+    'academicYearId': academicYearId,
+  });
+  final template = (options['templates'] as List).firstWhere(
+    (t) => t['isDefault'] == true,
+  );
   await client.runCommand('create-family-feedback-campaign', {
     'requestId': fixtureId('create'),
     'id': id,
     'academicYearId': academicYearId,
     'academicPeriodId': periodId,
-    'teacherAssignmentId': assignment['id'],
-    'moderatorStaffId': moderator,
+    'title': id,
+    'classGroupIds': {classGroupId, ...additionalClassGroupIds}.toList(),
+    'templateId': template['id'],
   });
-  return client.runCommand('open-family-feedback-campaign', {
+  await client.runCommand('open-family-feedback-campaign', {
     'requestId': fixtureId('open'),
     'id': id,
   });
+  final review = await client.runQuery('get-family-feedback-aggregate-review', {
+    'campaignId': id,
+  });
+  final targets = (review['targets'] as List).cast<Map>();
+  final target = targets.firstWhere(
+    (row) =>
+        row['teacherId'] == teacherId &&
+        row['classSubjectId'] == assignment['classSubjectId'],
+  );
+  return {
+    'id': id,
+    'classGroupId': classGroupId,
+    'targetId': target['targetId'],
+  };
 }
 
 /// Release the assignment/period slot without reusing another scenario's data.

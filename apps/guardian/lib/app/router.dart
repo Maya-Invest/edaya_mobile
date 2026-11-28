@@ -128,10 +128,9 @@ GoRouter createRouter({
             mockStore: mockStore,
             defaultEmail: kDebugMode ? ApiConfig.devGuardianEmail : '',
             onSignInSuccess: () async {
-              final resumeRoute =
-                  pendingInvitation?.resumeAfterLogin == true
-                      ? pendingInvitation?.routePath
-                      : null;
+              final resumeRoute = pendingInvitation?.resumeAfterLogin == true
+                  ? pendingInvitation?.routePath
+                  : null;
               if (resumeRoute != null) {
                 if (context.mounted) {
                   context.go(resumeRoute);
@@ -319,31 +318,37 @@ GoRouter createRouter({
                 routes: [
                   guardianRoute(
                     path: ':campaignId',
-                    builder: (context, state) {
-                      final campaignId = state.pathParameters['campaignId']!;
-                      final extra = state.extra;
-                      return LWatch(() {
-                        final studentId =
-                            extra is GuardianFamilyFeedbackCampaign
-                            ? extra.studentId
-                            : context.levit
-                                  .find<StudentContextController>()
-                                  .activeStudentId;
-                        if (studentId == null || studentId.isEmpty) {
-                          return RouteErrorPage(
-                            message: context.tr.studentNotFoundForThisSurvey,
+                    builder: (context, state) => GuardianFeedbackCampaignPage(
+                      campaignId: state.pathParameters['campaignId']!,
+                    ),
+                    routes: [
+                      guardianRoute(
+                        path: ':targetId',
+                        builder: (context, state) => LWatch(() {
+                          final selection = context.levit
+                              .find<StudentContextController>()
+                              .verifiedSelection;
+                          if (selection == null ||
+                              selection.studentId !=
+                                  state.uri.queryParameters['studentId']) {
+                            return RouteErrorPage(
+                              message: context.tr.studentNotFoundForThisSurvey,
+                            );
+                          }
+                          final target = state.pathParameters['targetId']!;
+                          return GuardianFamilyFeedbackQuestionnairePage(
+                            key: ValueKey((selection, target)),
+                            questionnaireArgs:
+                                GuardianFamilyFeedbackQuestionnaireArgs(
+                                  campaignId:
+                                      state.pathParameters['campaignId']!,
+                                  targetId: target,
+                                  studentId: selection.studentId,
+                                ),
                           );
-                        }
-                        return GuardianFamilyFeedbackQuestionnairePage(
-                          key: ValueKey((campaignId, studentId)),
-                          questionnaireArgs:
-                              GuardianFamilyFeedbackQuestionnaireArgs(
-                                campaignId: campaignId,
-                                studentId: studentId,
-                              ),
-                        );
-                      });
-                    },
+                        }),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -399,7 +404,7 @@ GoRoute guardianRoute({
       path == 'fee/:id' ||
       path == 'payment/:id' ||
       path == 'message/:id' ||
-      path == ':campaignId';
+      path == ':targetId';
   Widget content(BuildContext context, GoRouterState state) {
     Widget child = builder!(context, state);
     final location = state.uri.path;
@@ -449,7 +454,7 @@ GoRoute guardianRoute({
                       'Payment details',
                     ),
                     'message/:id' => words(context, 'Message', 'Message'),
-                    ':campaignId' => words(
+                    ':targetId' => words(
                       context,
                       'Questionnaire',
                       'Questionnaire',

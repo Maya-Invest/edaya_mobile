@@ -47,9 +47,8 @@ class OtpDeliveryState with WidgetsBindingObserver {
   int _revealGeneration = 0;
   bool _visible = true;
   bool get visible => _visible;
-  bool get usesTestAutofill => auth.enableTestOtpInDebug && auth.testOtpEnabled;
   bool isTestAutofilled(String value) =>
-      usesTestAutofill && testCode.value == value && value.isNotEmpty;
+      testCode.value == value && value.isNotEmpty;
 
   void _writeInput(String value) {
     input.value = TextEditingValue(
@@ -104,6 +103,7 @@ class OtpDeliveryState with WidgetsBindingObserver {
     final challenge = auth.pendingChallenge;
     if (challenge == null) return;
     final generation = ++_revealGeneration;
+    final initialInput = input.text;
     revealing(true);
     revealFailed(false);
     try {
@@ -111,6 +111,7 @@ class OtpDeliveryState with WidgetsBindingObserver {
       if (_closed ||
           generation != _revealGeneration ||
           auth.pendingChallenge != challenge ||
+          initialInput != input.text ||
           !canReveal) {
         return;
       }
@@ -118,10 +119,7 @@ class OtpDeliveryState with WidgetsBindingObserver {
           code.expiresAt >
               DateTime.now().millisecondsSinceEpoch +
                   status.value!.clockOffset) {
-        if (usesTestAutofill) {
-          if (input.text.isNotEmpty) return;
-          _writeInput(code.otp);
-        }
+        _writeInput(code.otp);
         testCode(code.otp);
       } else {
         revealFailed(true);
@@ -235,14 +233,8 @@ class OtpDeliveryState with WidgetsBindingObserver {
           !busy() &&
           auth.pendingChallenge == challenge) {
         refresh();
-        if (usesTestAutofill && visible && input.text.isEmpty) {
-          if (!testingAvailable.value) await _discoverTesting();
-          if (!_closed &&
-              auth.pendingChallenge == challenge &&
-              canReveal &&
-              testCode.value.isEmpty)
-            await reveal();
-        }
+        if (visible && auth.testOtpEnabled && !testingAvailable.value)
+          await _discoverTesting();
       }
     } catch (_) {
       /* Keep the current challenge on an unavailable status request. */

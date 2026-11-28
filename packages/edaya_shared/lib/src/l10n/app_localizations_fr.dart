@@ -1777,7 +1777,8 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get invitationSignOutSwitch => 'Fermer la session en cours et continuer';
+  String get invitationSignOutSwitch =>
+      'Fermer la session en cours et continuer';
 
   @override
   String get invitationNotFound => 'Ce lien d\'invitation est introuvable.';
@@ -2063,6 +2064,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Confidentiel et agrégé. Ce n’est pas une évaluation scolaire.';
 
   @override
+  String get familyFeedbackSubmitFailed =>
+      'Votre réponse n’a pas pu être confirmée. Réessayez.';
+
+  @override
+  String get familyFeedbackLoadFailed =>
+      'Impossible de charger les résultats des avis.';
+
+  @override
   String get familyFeedbackSubmit => 'Envoyer';
 
   @override
@@ -2301,7 +2310,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Mode test activé. Le code de vérification a été saisi automatiquement.';
 
   @override
-  String get showTestCode => 'Afficher le code de test';
+  String get retiredActivityAttendance =>
+      'La présence à une activité supprimée ne peut plus être envoyée.';
+
+  @override
+  String get showTestCode => 'Saisir le code de test';
 
   @override
   String get copyTestCode => 'Copier';

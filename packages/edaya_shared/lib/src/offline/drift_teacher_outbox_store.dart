@@ -35,10 +35,22 @@ class DriftTeacherOutboxStore extends LevitScopeDisposable
   }
 
   @override
-  Future<void> enqueue(TeacherOutboxEntry entry) async {
+  Future<void> enqueue(
+    TeacherOutboxEntry entry, {
+    Map<TeacherOutboxEntry, TeacherOutboxEntry?> replacing = const {},
+  }) async {
     final stamped = stampTeacherOutboxContext(entry, _context);
     await _ensureReady();
-    await _upsertEntry(stamped);
+    if (replacing.isEmpty) return _upsertEntry(stamped);
+    await _database.transaction(() async {
+      for (final change in replacing.entries) {
+        if (!teacherOutboxEntryMatchesContext(change.key, stamped.context) ||
+            !await replaceIfCurrent(change.key, change.value)) {
+          throw StateError('The queued entry changed during review.');
+        }
+      }
+      await _insertEntry(stamped);
+    });
   }
 
   Future<void> _upsertEntry(TeacherOutboxEntry entry) async {

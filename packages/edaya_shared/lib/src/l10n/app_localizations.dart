@@ -2987,7 +2987,7 @@ abstract class AppLocalizations {
   /// No description provided for @openTeacherInvitation.
   ///
   /// In en, this message translates to:
-  /// **'Open EDaya Teacher and enter the same invitation code.'**
+  /// **'Open this invitation link in EDaya Prof.'**
   String get openTeacherInvitation;
 
   /// No description provided for @openGuardianInvitation.
@@ -3506,6 +3506,18 @@ abstract class AppLocalizations {
   /// **'Confidential and aggregated. This is not an academic assessment.'**
   String get familyFeedbackConfidential;
 
+  /// No description provided for @familyFeedbackSubmitFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t confirm your response. Try again.'**
+  String get familyFeedbackSubmitFailed;
+
+  /// No description provided for @familyFeedbackLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load feedback results.'**
+  String get familyFeedbackLoadFailed;
+
   /// No description provided for @familyFeedbackSubmit.
   ///
   /// In en, this message translates to:
@@ -3944,10 +3956,16 @@ abstract class AppLocalizations {
   /// **'Test mode is on. Your verification code was filled in automatically.'**
   String get testCodeAutofilled;
 
+  /// No description provided for @retiredActivityAttendance.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendance for a retired activity cannot be submitted.'**
+  String get retiredActivityAttendance;
+
   /// No description provided for @showTestCode.
   ///
   /// In en, this message translates to:
-  /// **'Show test code'**
+  /// **'Enter test code'**
   String get showTestCode;
 
   /// No description provided for @copyTestCode.

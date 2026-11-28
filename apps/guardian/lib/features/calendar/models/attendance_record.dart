@@ -11,6 +11,9 @@ class AttendanceRecord {
     this.reason,
   });
 
+  static bool isSupported(Map<String, dynamic> json) =>
+      json['activitySessionId'] == null;
+
   factory AttendanceRecord.fromJson(Map<String, dynamic> json) {
     final date = parseApiDateTime(json['date']);
     if (date == null) {
@@ -18,20 +21,15 @@ class AttendanceRecord {
     }
 
     final lessonSessionId = json['lessonSessionId'] as String?;
-    final activitySessionId = json['activitySessionId'] as String?;
     final assessmentId = json['assessmentId'] as String?;
+    if (!isSupported(json))
+      throw const FormatException('Retired attendance anchor');
     final legacySessionId = json['sessionId'] as String?;
 
     final occurrenceId =
-        lessonSessionId ??
-        activitySessionId ??
-        assessmentId ??
-        legacySessionId ??
-        '';
+        lessonSessionId ?? assessmentId ?? legacySessionId ?? '';
     final occurrenceKind = occurrenceId.isEmpty
         ? 'daily'
-        : activitySessionId != null
-        ? 'activity'
         : assessmentId != null
         ? 'assessment'
         : 'lesson';

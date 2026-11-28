@@ -238,6 +238,7 @@ void registerPrototypeDependencies(
     );
     scope.lazyPut<LiveFamilyFeedbackController>(
       () => LiveFamilyFeedbackController(
+        teacherContext: scope.find<TeacherContextController>(),
         session: scope.find<AppSessionController>(),
         schoolClient: scope.find<SchoolClientFactory>(),
       ),
@@ -334,8 +335,10 @@ void registerPrototypeDependencies(
       demo: demo != null,
       routerRefresh: scope.find<EdayaRouterRefresh>(),
       pendingInvitation: live ? scope.find<PendingInvitationStore>() : null,
-      onInvitationAccepted: () =>
-          initializeTeacherAuthenticatedContext(scope, findEligibleSchool: false),
+      onInvitationAccepted: () => initializeTeacherAuthenticatedContext(
+        scope,
+        findEligibleSchool: false,
+      ),
       isAuthenticated: () {
         if (live) {
           return scope.find<AppSessionController>().isAuthenticated;

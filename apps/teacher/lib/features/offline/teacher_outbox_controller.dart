@@ -40,6 +40,7 @@ class TeacherOutboxController extends LevitController
     unawaited(
       syncPending(
         attendanceOnly: true,
+        includeLegacyMarks: true,
       ).whenComplete(() => _autoScheduled = false),
     );
   }
@@ -139,12 +140,15 @@ class TeacherOutboxController extends LevitController
     await refreshSummary();
   }
 
-  Future<int> syncPending({bool attendanceOnly = false}) {
+  Future<int> syncPending({
+    bool attendanceOnly = false,
+    bool includeLegacyMarks = false,
+  }) {
     final context = _context?.call();
     final task = _syncTail.then((_) async {
       var count = 0;
       await runTask(() async {
-        count = await _replay(context, attendanceOnly);
+        count = await _replay(context, attendanceOnly, includeLegacyMarks);
       });
       return count;
     });
@@ -155,6 +159,7 @@ class TeacherOutboxController extends LevitController
   Future<int> _replay(
     TeacherOutboxContext? context,
     bool attendanceOnly,
+    bool includeLegacyMarks,
   ) async {
     bool active() =>
         !isClosed &&
@@ -179,6 +184,11 @@ class TeacherOutboxController extends LevitController
       final proposal = body is Map ? body['proposal'] : null;
       if (attendanceOnly &&
           entry.kind != TeacherOutboxKind.attendance &&
+          !(includeLegacyMarks &&
+              entry.kind == TeacherOutboxKind.mark &&
+              teacherMarkOutboxRows(
+                entry,
+              ).any((r) => r.containsKey('mentionId'))) &&
           !(proposal is Map && proposal['workflow'] == 'attendance'))
         continue;
       final open = registers.entries
@@ -237,7 +247,9 @@ class TeacherOutboxController extends LevitController
       await _outboxStore.replaceIfCurrent(
         claimed,
         claimed.copyWith(
-          state: isRetryableTeacherWriteFailure(error)
+          state: error is RetiredTeacherWrite
+              ? TeacherOutboxState.rejected
+              : isRetryableTeacherWriteFailure(error)
               ? TeacherOutboxState.failed
               : TeacherOutboxState.conflict,
           attemptCount: entry.attemptCount + 1,

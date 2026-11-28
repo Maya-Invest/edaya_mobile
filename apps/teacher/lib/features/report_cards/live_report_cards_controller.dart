@@ -45,7 +45,6 @@ class ReportCardStudentRow {
     this.status,
     this.overallAverage,
     this.grading,
-    this.aggregateLabel,
     this.rank,
     this.classSize,
     this.hasComment = false,
@@ -59,7 +58,6 @@ class ReportCardStudentRow {
   final String? status;
   final double? overallAverage;
   final Map<String, dynamic>? grading;
-  final String? aggregateLabel;
   String get averageLabel => formatCalculatedGrade(overallAverage, grading);
   final int? rank, classSize;
   final bool hasComment;
@@ -254,7 +252,6 @@ class LiveReportCardRosterController extends LevitController
             status: report?['status'] as String?,
             overallAverage: (report?['overallAverage'] as num?)?.toDouble(),
             grading: (report?['grading'] as Map?)?.cast<String, dynamic>(),
-            aggregateLabel: report?['aggregateLabel'] as String?,
             classSize: report?['classSize'] as int?,
             rank: report?['rank'] as int?,
             hasComment: report?['hasComment'] == true,

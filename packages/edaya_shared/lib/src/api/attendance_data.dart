@@ -38,8 +38,8 @@ Map<String, dynamic> attendanceAnchorPayload({
   required String occurrenceId,
 }) {
   return switch (kind) {
-    'activity' => {'activitySessionId': occurrenceId},
     'assessment' => {'assessmentId': occurrenceId},
-    _ => {'lessonSessionId': occurrenceId},
+    'lesson' => {'lessonSessionId': occurrenceId},
+    _ => throw UnsupportedError('Unsupported attendance occurrence'),
   };
 }

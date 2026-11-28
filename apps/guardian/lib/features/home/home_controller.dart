@@ -49,7 +49,6 @@ class HomeDayPlan {
       noSchoolDay != null || events.isNotEmpty || sessions.isNotEmpty;
 
   int get lessonCount => sessions.where((s) => s.kind == 'lesson').length;
-  int get activityCount => sessions.where((s) => s.kind == 'activity').length;
   int get assessmentCount =>
       sessions.where((s) => s.kind == 'assessment').length;
 }
@@ -231,10 +230,13 @@ class HomeController extends LevitController with LevitReactiveTasksMixin {
   }
 
   int _campaignGeneration = 0;
+  GuardianPupilSelection? _campaignSelection;
 
   Future<void> _loadCampaigns() async {
     final generation = ++_campaignGeneration;
     final selection = _studentContext.verifiedSelection;
+    if (_campaignSelection != selection) openCampaigns(const []);
+    _campaignSelection = selection;
     if (selection == null) {
       openCampaigns(const []);
       return;
@@ -249,7 +251,7 @@ class HomeController extends LevitController with LevitReactiveTasksMixin {
         studentId: selection.studentId,
       );
       if (current())
-        openCampaigns(items.where((item) => item.slotState == 'open').toList());
+        openCampaigns(items.where((item) => item.hasOpenTargets).toList());
     } on Object {
       if (current()) openCampaigns(const []);
     }

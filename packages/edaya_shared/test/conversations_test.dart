@@ -353,6 +353,52 @@ void main() {
     },
   );
 
+  for (final kind in ['guardian', 'teacher']) {
+    test(
+      'campaign-only $kind notification waits for the signed-in profile',
+      () async {
+        final session = Session()
+          ..user(null)
+          ..grants(null);
+        final navigation = ConversationNotificationNavigation();
+        addTearDown(navigation.clear);
+        final paths = <String>[];
+        expect(
+          navigation.handle(
+            RemoteMessage(
+              data: {
+                'type': kind == 'teacher'
+                    ? 'family_feedback.published'
+                    : 'family_feedback.opened',
+                'campaignId': 'campaign',
+                'schoolId': 's1',
+              },
+            ),
+            session: session,
+            kind: kind,
+            onReady: paths.add,
+          ),
+          isTrue,
+        );
+        await flush();
+        expect(paths, isEmpty);
+        session.user(const AuthUser(id: 'login', email: 'demo@example.test'));
+        session.grants(
+          api.EffectiveGrantsResponse(
+            kind: kind,
+            actorId: 'actor',
+            schoolId: 's1',
+            assuranceLevel: 'verified',
+            grants: const [],
+          ),
+        );
+        await flush();
+        expect(paths, [
+          kind == 'teacher' ? '/evaluations/avis' : '/inbox/avis/campaign',
+        ]);
+      },
+    );
+  }
   test('a second alert survives an earlier pending school selection', () async {
     final session = Session();
     session.availableProfiles(const [

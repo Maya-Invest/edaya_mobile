@@ -604,7 +604,6 @@ Future<void> loadTimetableEnrichment(
   required List<dynamic> events,
 }) async {
   final lessonSessionIds = <String>{};
-  final activitySessionIds = <String>{};
 
   for (final event in events) {
     if (event is! Map<String, dynamic>) {
@@ -616,22 +615,10 @@ Future<void> loadTimetableEnrichment(
         lessonSessionIds.add(id);
       }
     }
-    if (event['kind'] == 'activity') {
-      final id =
-          event['activitySessionId'] as String? ?? event['id'] as String?;
-      if (id != null) {
-        activitySessionIds.add(id);
-      }
-    }
   }
 
   if (lessonSessionIds.isNotEmpty) {
     await client.lessonSessions.list(entitiesByIds(lessonSessionIds.toList()));
-  }
-  if (activitySessionIds.isNotEmpty) {
-    await client.activitySessions.list(
-      entitiesByIds(activitySessionIds.toList()),
-    );
   }
 
   await optionalEntityList(

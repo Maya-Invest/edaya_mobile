@@ -1741,7 +1741,7 @@ Future<void> main() async {
   );
 
   testWidgets(
-    '[teacher-v2.feedback.read] reads campaign results and preserves confidentiality',
+    '[teacher-v2.feedback.published-target] reads campaign results and preserves confidentiality',
     (tester) async {
       final campaign = await createFeedbackFixture(
         owner,
@@ -1750,9 +1750,10 @@ Future<void> main() async {
         academicYearId: profile.academicYearId,
       );
       final id = campaign['id'] as String;
+      final targetId = campaign['targetId'] as String;
       addTearDown(() => disposeFeedbackFixture(owner, id));
       await expectLater(
-        getTeacherFamilyFeedbackResult(baseline.schoolClient, id),
+        getTeacherFamilyFeedbackResult(baseline.schoolClient, targetId),
         throwsA(isA<ApiError>().having((error) => error.status, 'status', 403)),
       );
       await owner.schoolClient.runCommand('close-family-feedback-campaign', {
@@ -1765,7 +1766,7 @@ Future<void> main() async {
       });
       final result = await getTeacherFamilyFeedbackResult(
         baseline.schoolClient,
-        id,
+        targetId,
       );
       expect(result.eligibleSlotCount, greaterThan(0));
       expect(result.completedSlotCount, 0);
@@ -1773,9 +1774,9 @@ Future<void> main() async {
       final summaries = await listTeacherFeedbackSummaries(
         baseline.schoolClient,
       );
-      final summary = summaries.singleWhere((row) => row.campaignId == id);
+      final summary = summaries.singleWhere((row) => row.targetId == targetId);
       expect(summary.questions, isEmpty);
-      await mount(tester, '/evaluations/avis/$id');
+      await mount(tester, '/evaluations/avis/${Uri.encodeComponent(targetId)}');
       await until(tester, find.text('0/${result.eligibleSlotCount} réponses'));
       await until(
         tester,
@@ -1783,7 +1784,9 @@ Future<void> main() async {
           "Les détails sont masqués tant que le seuil de confidentialité n'est pas atteint.",
         ),
       );
-      harness.scope.find<GoRouter>().go('/home/avis/$id');
+      harness.scope.find<GoRouter>().go(
+        '/home/avis/${Uri.encodeComponent(targetId)}',
+      );
       await until(tester, find.text('0/${result.eligibleSlotCount} réponses'));
     },
   );

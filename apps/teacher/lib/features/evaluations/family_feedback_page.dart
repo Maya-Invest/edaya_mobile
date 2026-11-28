@@ -160,25 +160,9 @@ class _LiveFamilyFeedbackListPage
     LiveFamilyFeedbackController controller,
   ) {
     return LWatch(() {
-      controller.results.value;
-      controller.errorMessage.value;
-      final tc = context.levit.find<TeacherContextController>();
-      final selected = controller.results.value
-          .where(
-            (item) =>
-                item.classGroupId == tc.activeAssignment?.classGroupId &&
-                (item.classSubjectId == null ||
-                    item.classSubjectId == tc.activeAssignment?.classSubjectId),
-          )
-          .toList();
-      final unattributed = controller.results.value
-          .where((item) => item.classGroupId == null)
-          .toList();
       Widget tile(TeacherFamilyFeedbackResult item) => ListTile(
         title: Text(
-          item.themes?.trim().isNotEmpty == true && !item.overallSuppressed
-              ? item.themes!
-              : context.tr.teacherTaskFamilyFeedback,
+          '${item.title} · ${item.className} · ${item.subjectName}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
@@ -188,25 +172,24 @@ class _LiveFamilyFeedbackListPage
             item.eligibleSlotCount,
           ),
         ),
-        onTap: () => context.push('/evaluations/avis/${item.campaignId}'),
+        onTap: () => context.push(
+          '/evaluations/avis/${Uri.encodeComponent(item.targetId)}',
+        ),
       );
-      return ListView(
-        children: [
-          if (controller.errorMessage.value.isNotEmpty)
-            TextButton(
-              onPressed: controller.load,
-              child: Text(controller.errorMessage.value),
-            ),
-          if (selected.isEmpty)
-            ListTile(
-              title: Text(context.tr.noFeedbackPublishedForThisClassAndSubject),
-            ),
-          for (final item in selected) tile(item),
-          if (unattributed.isNotEmpty) ...[
-            ListTile(title: Text(context.tr.noClassSpecified)),
-            for (final item in unattributed) tile(item),
-          ],
-        ],
+      final tc = controller.teacherContext!;
+      return DataState(
+        status:
+            tc.activeAssignment?.classSubjectId == null && tc.isLoading.value
+            ? DataStatus.loading
+            : controller.status.value,
+        emptyMessage: tc.activeAssignment?.classSubjectId == null
+            ? context.tr.noTeachingAssignmentSelected
+            : context.tr.noFeedbackPublishedForThisClassAndSubject,
+        errorMessage: context.tr.familyFeedbackLoadFailed,
+        onRetry: controller.load,
+        child: ListView(
+          children: [for (final item in controller.results.value) tile(item)],
+        ),
       );
     });
   }
@@ -228,6 +211,7 @@ class _LiveFamilyFeedbackDetailPage
     () => LiveFamilyFeedbackController(
       session: scope.find<AppSessionController>(),
       schoolClient: scope.find<SchoolClientFactory>(),
+      teacherContext: scope.find<TeacherContextController>(),
       feedbackId: feedbackId,
     ),
   );
@@ -248,7 +232,9 @@ class _LiveFamilyFeedbackDetailPage
             ? EmptyState(
                 title: context.tr.feedback,
                 message: controller.errorMessage.value.isEmpty
-                    ? context.tr.loading
+                    ? (controller.isBusy.value
+                          ? context.tr.loading
+                          : context.tr.familyFeedbackEmpty)
                     : controller.errorMessage.value,
               )
             : ListView(
@@ -257,6 +243,8 @@ class _LiveFamilyFeedbackDetailPage
                   WorkspaceColumns(
                     firstFraction: 0.4,
                     first: [
+                      Text(item.title),
+                      Text('${item.className} · ${item.subjectName}'),
                       Text(
                         context.tr.surveyResponseRatio(
                           item.completedSlotCount,
@@ -288,15 +276,7 @@ class _LiveFamilyFeedbackDetailPage
                       else
                         for (final question in item.questions) ...[
                           ListRow(
-                            title: switch (question.questionId) {
-                              'communication' =>
-                                context.tr.feedbackCommunication,
-                              'clarity' => context.tr.feedbackClarity,
-                              'support' => context.tr.feedbackSupport,
-                              'student_experience' =>
-                                context.tr.feedbackExperience,
-                              _ => context.tr.feedbackQuestion,
-                            },
+                            title: question.label,
                             subtitle: question.suppressed
                                 ? context.tr.confidentialityThreshold
                                 : context.tr.responseCount(question.nScored),

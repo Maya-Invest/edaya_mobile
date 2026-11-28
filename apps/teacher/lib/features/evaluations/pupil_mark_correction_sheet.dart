@@ -11,9 +11,6 @@ String pupilResultLabel(
 ) {
   if (value['designation'] == 'absent') return context.tr.marksAbsent;
   if (value['designation'] == 'exempt') return context.tr.marksExempt;
-  if (value['mentionId'] != null) {
-    return c.mentionLabel(value['mentionId'] as String);
-  }
   return value['score'] == null
       ? '—'
       : '${formatGradeNumber(value['score'] as num?)} / ${formatGradeNumber(c.evaluation.value?.maxScore ?? 20)}';
@@ -39,7 +36,6 @@ class _PupilMarkCorrectionState extends State<PupilMarkCorrectionSheet> {
       c.students.value.firstWhere((r) => r.studentId == widget.studentId);
   late final TextEditingController score, reason, notes;
   late String designation;
-  String? mention;
   late Map<String, dynamic> initialValues;
   bool dirty = false, busy = false;
   String? error;
@@ -70,7 +66,6 @@ class _PupilMarkCorrectionState extends State<PupilMarkCorrectionSheet> {
     );
     reason = TextEditingController(text: pending?['reason'] as String? ?? '');
     designation = initialValues['designation'] as String? ?? 'scored';
-    mention = initialValues['mentionId'] as String?;
   }
 
   @override
@@ -143,42 +138,20 @@ class _PupilMarkCorrectionState extends State<PupilMarkCorrectionSheet> {
           ),
           const SizedBox(height: 12),
           if (designation == 'scored') ...[
-            if (c.mentionFirst)
-              DropdownButtonFormField<String>(
-                initialValue: c.mentions.any((m) => m['id'] == mention)
-                    ? mention
-                    : null,
-                decoration: InputDecoration(labelText: tr.gradingMention),
-                isExpanded: true,
-                items: [
-                  for (final m in c.mentions)
-                    DropdownMenuItem(
-                      value: m['id'] as String,
-                      child: Text('${m['letter']} · ${m['interpretation']}'),
-                    ),
-                ],
-                onChanged: allowed && !busy
-                    ? (value) {
-                        mention = value;
-                        changed();
-                      }
-                    : null,
-              )
-            else
-              TextField(
-                key: const ValueKey('correction-score'),
-                controller: score,
-                enabled: allowed && !busy,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: tr.gradebookProposed,
-                  suffixText:
-                      '/ ${formatGradeNumber(c.evaluation.value?.maxScore ?? 20)}',
-                ),
-                onChanged: (_) => changed(),
+            TextField(
+              key: const ValueKey('correction-score'),
+              controller: score,
+              enabled: allowed && !busy,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
               ),
+              decoration: InputDecoration(
+                labelText: tr.gradebookProposed,
+                suffixText:
+                    '/ ${formatGradeNumber(c.evaluation.value?.maxScore ?? 20)}',
+              ),
+              onChanged: (_) => changed(),
+            ),
             const SizedBox(height: 12),
           ],
           TextField(
@@ -212,8 +185,7 @@ class _PupilMarkCorrectionState extends State<PupilMarkCorrectionSheet> {
                 ? null
                 : () async {
                     final draft = MarkDraft(
-                      text: c.mentionFirst ? '' : score.text,
-                      mentionId: c.mentionFirst ? mention : null,
+                      text: score.text,
                       designation: designation,
                     );
                     if (!c.completeDraft(draft) || reason.text.trim().isEmpty) {
