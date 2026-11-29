@@ -3697,6 +3697,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get messagingSchoolDefault => 'Choix de l’école';
 
   @override
+  String get notificationLanguageTitle => 'Langue des notifications';
+
+  @override
+  String get notificationLanguageHint =>
+      'Langue des messages que les écoles vous envoient. Elle s’applique à toutes les écoles de ce compte.';
+
+  @override
   String get messagingPrimary => 'Coordonnée de connexion principale';
 
   @override

@@ -2145,6 +2145,8 @@
   "messagingChange": "Verify another contact",
   "messagingPrimaryNeeded": "Choose a primary contact in Account security",
   "messagingSchoolDefault": "School default",
+  "notificationLanguageTitle": "Notification language",
+  "notificationLanguageHint": "Language of school messages sent to you. It applies to every school on this account.",
   "messagingUnavailable": "Currently unavailable",
   "messagingPrimary": "Default sign-in contact",
   "messagingMakePrimary": "Use as default contact",

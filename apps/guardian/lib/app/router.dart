@@ -144,6 +144,13 @@ GoRouter createRouter({
       ),
       guardianRoute(path: '/profiles', redirect: (_, _) => '/children'),
       guardianRoute(
+        path: '/account_linking/guardian/:token',
+        redirect: (_, state) => accountLinkingInvitationRoute(
+          'guardian',
+          state.pathParameters['token'] ?? '',
+        ),
+      ),
+      guardianRoute(
         path: '/invite/guardian/:token',
         builder: (context, state) => InvitationPage(
           token: state.pathParameters['token'] ?? '',

@@ -65,6 +65,13 @@ GoRouter createRouter({
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
       GoRoute(
+        path: '/account_linking/teacher/:token',
+        redirect: (_, state) => accountLinkingInvitationRoute(
+          'teacher',
+          state.pathParameters['token'] ?? '',
+        ),
+      ),
+      GoRoute(
         path: '/invite/teacher/:token',
         builder: (context, state) => InvitationPage(
           profileKind: 'teacher',

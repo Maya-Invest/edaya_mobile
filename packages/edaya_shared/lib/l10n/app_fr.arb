@@ -1081,6 +1081,8 @@
   "messagingChange": "Vérifier une autre coordonnée",
   "messagingPrimaryNeeded": "Choisissez une coordonnée principale dans Sécurité du compte",
   "messagingSchoolDefault": "Choix de l’école",
+  "notificationLanguageTitle": "Langue des notifications",
+  "notificationLanguageHint": "Langue des messages que les écoles vous envoient. Elle s’applique à toutes les écoles de ce compte.",
   "messagingUnavailable": "Actuellement indisponible",
   "messagingPrimary": "Coordonnée de connexion principale",
   "messagingMakePrimary": "Utiliser comme coordonnée principale",

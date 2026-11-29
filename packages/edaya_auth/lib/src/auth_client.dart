@@ -500,6 +500,31 @@ class AuthClient {
         }),
       );
 
+  /// Account notification language: `fr`, `en`, or `null` for each sending
+  /// school's default.
+  Future<AuthResult<String?>> notificationLanguage() async => _readLanguage(
+    await _send('POST', '/edaya/notification-language', const {}),
+  );
+
+  /// Stores [locale] (`fr`, `en`, or `null` for the school default).
+  Future<AuthResult<String?>> selectNotificationLanguage(
+    String? locale,
+  ) async => _readLanguage(
+    await _send('POST', '/edaya/notification-language/select', {
+      'locale': locale,
+    }),
+  );
+
+  AuthResult<String?> _readLanguage(http.Response response) {
+    final body = _decodeBody(response);
+    if (response.statusCode >= 400) return AuthResult.failure(_readError(body));
+    return AuthResult.success(
+      contract.AuthNotificationLanguage.fromJson(
+        Map<String, dynamic>.from(body as Map),
+      ).locale,
+    );
+  }
+
   Future<AuthResult<void>> unlinkIdentifier(String id) async {
     final response = await _send('POST', '/edaya/identifiers/unlink', {
       'identifierId': id,

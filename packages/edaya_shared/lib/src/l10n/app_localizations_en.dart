@@ -3662,6 +3662,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messagingSchoolDefault => 'School default';
 
   @override
+  String get notificationLanguageTitle => 'Notification language';
+
+  @override
+  String get notificationLanguageHint =>
+      'Language of school messages sent to you. It applies to every school on this account.';
+
+  @override
   String get messagingPrimary => 'Default sign-in contact';
 
   @override

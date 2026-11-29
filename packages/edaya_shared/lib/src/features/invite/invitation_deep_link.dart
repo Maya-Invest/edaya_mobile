@@ -2,9 +2,17 @@ const guardianLoginRoute = '/login';
 const guardianHomeRoute = '/home';
 const guardianWaitingRoute = '/waiting';
 
+/// WhatsApp invitation buttons (approved by Meta) open `/account_linking/{role}/{token}`;
+/// the apps redirect them to `/invite/{role}/{token}`.
 bool isInvitationRoutePath(String matchedLocation) {
-  return matchedLocation == '/invite' || matchedLocation.startsWith('/invite/');
+  return matchedLocation == '/invite' ||
+      matchedLocation.startsWith('/invite/') ||
+      matchedLocation.startsWith('/account_linking/');
 }
+
+/// Maps an `/account_linking/{role}/{token}` link to the invitation route.
+String accountLinkingInvitationRoute(String role, String token) =>
+    '/invite/$role/${Uri.encodeComponent(token)}';
 
 bool guardianHasLinkedChildren({
   required bool hasSchoolSession,

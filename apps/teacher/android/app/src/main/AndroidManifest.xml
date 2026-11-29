@@ -37,6 +37,10 @@
                     android:scheme="https"
                     android:host="app.edayaplus.com"
                     android:pathPrefix="/invite/teacher/"/>
+                <data
+                    android:scheme="https"
+                    android:host="app.edayaplus.com"
+                    android:pathPrefix="/account_linking/teacher/"/>
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
@@ -46,6 +50,10 @@
                     android:scheme="https"
                     android:host="staging.app.edayaplus.com"
                     android:pathPrefix="/invite/teacher/"/>
+                <data
+                    android:scheme="https"
+                    android:host="staging.app.edayaplus.com"
+                    android:pathPrefix="/account_linking/teacher/"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

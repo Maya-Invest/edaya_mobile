@@ -6271,6 +6271,18 @@ abstract class AppLocalizations {
   /// **'School default'**
   String get messagingSchoolDefault;
 
+  /// No description provided for @notificationLanguageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification language'**
+  String get notificationLanguageTitle;
+
+  /// No description provided for @notificationLanguageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Language of school messages sent to you. It applies to every school on this account.'**
+  String get notificationLanguageHint;
+
   /// No description provided for @messagingPrimary.
   ///
   /// In en, this message translates to:

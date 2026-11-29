@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
+import 'package:edaya_auth/edaya_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:levit_flutter/levit_flutter.dart';
@@ -11,14 +12,19 @@ import '../../l10n/l10n_lookup.dart';
 import '../auth/app_session_controller.dart';
 
 class BusinessPreferencesController extends LevitController {
-  BusinessPreferencesController(this.session, this.client)
+  BusinessPreferencesController(this.session, this.client, this.auth)
     : owner = scopeOf(session);
   final AppSessionController session;
   final SchoolClientFactory client;
+  final AuthClient auth;
   final String owner;
   final settings = LxVar<Map<String, dynamic>?>(null);
   final error = LxVar('');
   final busy = LxVar(false);
+
+  /// Account notification language; `null` follows each school's default.
+  final language = LxVar<String?>(null);
+  final languageLoaded = LxVar(false);
   bool _closed = false;
   static String scopeOf(AppSessionController session) => [
     session.user.value?.id,
@@ -34,6 +40,8 @@ class BusinessPreferencesController extends LevitController {
     autoDispose(settings);
     autoDispose(error);
     autoDispose(busy);
+    autoDispose(language);
+    autoDispose(languageLoaded);
     unawaited(load());
   }
 
@@ -71,13 +79,50 @@ class BusinessPreferencesController extends LevitController {
     }
   }
 
-  Future<void> load() => _apply(() => client().businessPreferences());
-  Future<void> update(Map<String, dynamic> patch) => _apply(
-    () => client().updateBusinessPreferences({
-      ...patch,
-      'locale': systemL10n().localeName.startsWith('en') ? 'en' : 'fr',
-    }),
-  );
+  Future<void> load() async {
+    if (!languageLoaded.value) unawaited(loadLanguage());
+    await _apply(() => client().businessPreferences());
+  }
+
+  Future<void> update(Map<String, dynamic> patch) =>
+      _apply(() => client().updateBusinessPreferences(patch));
+
+  Future<void> loadLanguage() async {
+    final result = await _language(auth.notificationLanguage);
+    if (!current) return;
+    if (result != null) {
+      language(result.data);
+      languageLoaded(true);
+    }
+  }
+
+  /// Saves immediately; the previous choice stays selected on failure.
+  Future<void> selectLanguage(String? locale) async {
+    if (!current || busy.value || locale == language.value) return;
+    busy(true);
+    error('');
+    try {
+      final result = await _language(
+        () => auth.selectNotificationLanguage(locale),
+      );
+      if (current && result != null) language(result.data);
+    } finally {
+      if (current) busy(false);
+    }
+  }
+
+  Future<AuthResult<String?>?> _language(
+    Future<AuthResult<String?>> Function() operation,
+  ) async {
+    try {
+      final result = await operation();
+      if (result.isSuccess) return result;
+      if (current) error(systemL10n().accountActionFailed);
+    } on Object {
+      if (current) error(systemL10n().accountActionFailed);
+    }
+    return null;
+  }
 
   Future<String> start(String kind, String value, String locale) async {
     if (!current) throw StateError('Profile changed');
@@ -103,8 +148,13 @@ class BusinessPreferencesPage
   final SchoolClientFactory client;
   final String? alternatePhone;
   @override
-  BusinessPreferencesController onConfigScope(LevitScope scope) =>
-      scope.put(() => BusinessPreferencesController(session, client));
+  BusinessPreferencesController onConfigScope(LevitScope scope) => scope.put(
+    () => BusinessPreferencesController(
+      session,
+      client,
+      scope.find<AuthClient>(),
+    ),
+  );
 
   @override
   Widget buildView(
@@ -150,10 +200,59 @@ class BusinessPreferencesPage
                     ? null
                     : (value) => controller.update({'pushEnabled': value}),
               ),
+              if (controller.languageLoaded.value)
+                _NotificationLanguage(controller: controller, busy: busy),
             ],
           ],
         ],
       ),
+    );
+  }
+}
+
+class _NotificationLanguage extends StatelessWidget {
+  const _NotificationLanguage({required this.controller, required this.busy});
+  final BusinessPreferencesController controller;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = context.tr;
+    final options = <String?, String>{
+      null: tr.messagingSchoolDefault,
+      'fr': tr.settingsLanguageFrench,
+      'en': tr.settingsLanguageEnglish,
+    };
+    return Column(
+      key: const ValueKey('business-notification-language'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(),
+        ListTile(
+          title: Text(
+            tr.notificationLanguageTitle,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          subtitle: Text(tr.notificationLanguageHint),
+        ),
+        RadioGroup<String?>(
+          groupValue: controller.language.value,
+          onChanged: (value) {
+            if (!busy) controller.selectLanguage(value);
+          },
+          child: Column(
+            children: [
+              for (final entry in options.entries)
+                RadioListTile<String?>(
+                  key: ValueKey('notification-language-${entry.key}'),
+                  title: Text(entry.value),
+                  value: entry.key,
+                  enabled: !busy,
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -51,6 +51,7 @@
           "/login",
           "/waiting",
           "/invite/guardian/:token",
+          "/account_linking/guardian/:token",
           "/profiles"
         ],
         "actions": [
@@ -332,6 +333,7 @@
         "routes": [
           "/login",
           "/invite/teacher/:token",
+          "/account_linking/teacher/:token",
           "/profiles"
         ],
         "actions": [
