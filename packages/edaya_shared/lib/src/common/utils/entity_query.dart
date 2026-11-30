@@ -71,14 +71,6 @@ EntityQuery progressForLessonSessions(List<String> lessonSessionIds) {
   return recordsForFieldIds('lessonSessionId', lessonSessionIds);
 }
 
-EntityQuery attendanceForOccurrence({
-  required String kind,
-  required String occurrenceId,
-}) {
-  final field = switch (kind) {
-    'assessment' => 'assessmentId',
-    'lesson' => 'lessonSessionId',
-    _ => throw UnsupportedError('Unsupported attendance occurrence'),
-  };
-  return recordsForFieldIds(field, [occurrenceId]);
-}
+/// A lesson's attendance records belong to its `lesson:<lessonSessionId>` sheet.
+EntityQuery attendanceForLesson(String lessonSessionId) =>
+    recordsForFieldIds('sheetId', ['lesson:$lessonSessionId']);

@@ -46,6 +46,21 @@ void main() {
         syncTeacherOutboxEntry(client, retired),
         throwsA(isA<RetiredTeacherWrite>()),
       );
+      // A bare mark from before attendance calls has no command to replay.
+      final bare = buildTeacherOutboxEntry(
+        id: 'bare',
+        kind: TeacherOutboxKind.attendance,
+        idempotencyKey: 'bare',
+        payload: {
+          'lessonSessionId': 'l1',
+          'studentId': 's1',
+          'status': 'absent',
+        },
+      );
+      await expectLater(
+        syncTeacherOutboxEntry(client, bare),
+        throwsA(isA<RetiredTeacherWrite>()),
+      );
       expect(transport.bodies, hasLength(1));
     },
   );

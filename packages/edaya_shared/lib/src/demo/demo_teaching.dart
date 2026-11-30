@@ -242,9 +242,8 @@ extension DemoTeaching on DemoSchool {
 
   Object? teachingQuery(String name, Row b) {
     switch (name) {
-      case 'get-teacher-attendance-call':
       case 'get-attendance-call':
-        return attendanceCall(b['occurrence'] ?? b['anchor']);
+        return attendanceCall(b['occurrence']);
       case 'get-teacher-workflow-state':
         final p = b['proposal'] as Map;
         if (p['workflow'] == 'discipline') {
@@ -397,18 +396,21 @@ extension DemoTeaching on DemoSchool {
 
   Object? teachingCommand(String name, Row b) {
     switch (name) {
-      case 'save-teacher-attendance-draft':
-      case 'submit-teacher-attendance':
       case 'save-attendance-draft':
       case 'submit-attendance':
-        final anchor = (b['occurrence'] ?? b['anchor']) as Row,
-            call = attendanceCall(anchor);
+        final anchor = b['occurrence'] as Row, call = attendanceCall(anchor);
+        // A class takes calls in its own attendance mode only, as on the server.
+        final daily =
+            one('class-groups', call['classGroupId'])['attendanceMode'] ==
+            'daily';
+        if (daily != (anchor['kind'] == 'daily')) {
+          throw ApiError(409, 'ATTENDANCE_MODE_MISMATCH');
+        }
         checkVersion(b['expectedVersion'], call['version']);
         if (call['submitted'] == true) {
           throw ApiError(409, 'ATTENDANCE_SUBMITTED');
         }
-        final submit =
-            name == 'submit-teacher-attendance' || name == 'submit-attendance';
+        final submit = name == 'submit-attendance';
         final entries = (b['entries'] ?? call['entries']) as List;
         if (submit && entries.length != (call['students'] as List).length) {
           throw ApiError(409, 'INCOMPLETE_ATTENDANCE');
@@ -437,8 +439,6 @@ extension DemoTeaching on DemoSchool {
           'submitted': submit,
           'entries': entries,
         });
-      case 'record-teacher-attendance-arrival':
-      case 'record-teacher-attendance-departure':
       case 'record-attendance-arrival':
       case 'record-attendance-departure':
         final record = one('attendance', b['recordId']);
@@ -663,8 +663,6 @@ extension DemoTeaching on DemoSchool {
           'id': record['id'],
           'version': (record['version'] ?? 0) + 1,
         });
-      case 'record-attendance':
-        return put('attendance', {...b, 'academicYearId': year});
       case 'record-lesson-session-progress':
         return put('class-subject-progress', b);
       case 'complete-assessment':

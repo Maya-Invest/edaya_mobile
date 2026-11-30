@@ -971,6 +971,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'You can only record attendance for lessons you teach.';
 
   @override
+  String get attendanceDailyClassOnly =>
+      'This class takes attendance once a day. Use today\'s register for the class.';
+
+  @override
   String get noCurriculumChaptersLinked =>
       'No curriculum chapters linked to this subject.';
 
@@ -2283,6 +2287,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get retiredActivityAttendance =>
       'Attendance for a retired activity cannot be submitted.';
+
+  @override
+  String get retiredLegacyAttendance =>
+      'This attendance was saved by an older version of the app and can no longer be sent. Take the register again.';
 
   @override
   String get showTestCode => 'Enter test code';

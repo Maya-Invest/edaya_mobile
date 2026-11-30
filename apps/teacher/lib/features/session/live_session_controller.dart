@@ -105,6 +105,10 @@ class LiveSessionController extends LevitController
   final logbookMessage = LxVar('');
   final pendingOutboxCount = LxVar(0);
   final attendanceSubmitted = LxVar(false);
+
+  /// The class takes attendance once a day: its lessons have no register of
+  /// their own. A lesson register taken before a change of mode stays readable.
+  final dailyAttendanceClass = LxVar(false);
   final logbookValidated = LxVar(false);
   int _attendanceVersion = 0;
   int _logbookVersion = 0;
@@ -129,6 +133,7 @@ class LiveSessionController extends LevitController
     autoDispose(logbookMessage);
     autoDispose(pendingOutboxCount);
     autoDispose(attendanceSubmitted);
+    autoDispose(dailyAttendanceClass);
     autoDispose(draftWrites.writing);
     replay?.registers[draftWrites] = (
       id: () => 'attendance-call-$sessionId',
@@ -182,6 +187,10 @@ class LiveSessionController extends LevitController
     }
     return context.taughtClassSubjectIds.value.contains(subjectId);
   }
+
+  /// A daily-attendance class cannot open a new lesson register.
+  bool get takesDailyAttendanceOnly =>
+      dailyAttendanceClass.value && !attendanceSubmitted.value;
 
   bool get supportsLogbook => session.value?.kind == 'lesson';
 
@@ -273,6 +282,12 @@ class LiveSessionController extends LevitController
       });
       _attendanceVersion = (call['version'] as num).toInt();
       attendanceSubmitted(call['submitted'] as bool);
+      try {
+        final group = await client.classGroups.get(current.classGroupId);
+        dailyAttendanceClass(group['attendanceMode'] == 'daily');
+      } on Object {
+        // Without the class, the server still refuses a call in the wrong mode.
+      }
       studentRows = (call['students'] as List)
           .map((row) => Map<String, dynamic>.from(row as Map))
           .toList();
@@ -540,6 +555,10 @@ class LiveSessionController extends LevitController
       saveMessage(systemL10n().attendanceRecordingLessonOnly);
       return false;
     }
+    if (takesDailyAttendanceOnly) {
+      saveMessage(systemL10n().attendanceDailyClassOnly);
+      return false;
+    }
     saveMessage('');
     if (attendanceSubmitted.value) {
       saveMessage(systemL10n().attendanceCorrectionHint);
@@ -607,6 +626,10 @@ class LiveSessionController extends LevitController
   Future<void> completeAttendance() async {
     await draftWrites.settled;
     if (attendanceSubmitted.value) return;
+    if (takesDailyAttendanceOnly) {
+      saveMessage(systemL10n().attendanceDailyClassOnly);
+      return;
+    }
     if (!attendanceComplete) {
       saveMessage(systemL10n().attendanceIncomplete);
       return;

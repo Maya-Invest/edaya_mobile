@@ -533,7 +533,7 @@ Future<void> main() async {
       await tapPageAction(tester, 'Marquer les élèves restants présents');
       await until(tester, find.text('Présent'));
       expect(
-        await baseline.schoolClient.attendance.list({'lessonSessionId': id}),
+        await baseline.schoolClient.attendance.list({'sheetId': 'lesson:$id'}),
         isEmpty,
       );
       await tapPageAction(tester, 'Terminer l’appel');
@@ -546,7 +546,7 @@ Future<void> main() async {
       final roster = call['students'] as List;
       final rows = await persisted(
         tester,
-        () => baseline.schoolClient.attendance.list({'lessonSessionId': id}),
+        () => baseline.schoolClient.attendance.list({'sheetId': 'lesson:$id'}),
         (rows) =>
             rows.length == roster.length &&
             rows.every(
@@ -1703,13 +1703,13 @@ Future<void> main() async {
         ),
       );
       expect(
-        await baseline.schoolClient.attendance.list({'lessonSessionId': id}),
+        await baseline.schoolClient.attendance.list({'sheetId': 'lesson:$id'}),
         isEmpty,
       );
       await tapPageAction(tester, 'Terminer l’appel');
       final saved = await persisted(
         tester,
-        () => baseline.schoolClient.attendance.list({'lessonSessionId': id}),
+        () => baseline.schoolClient.attendance.list({'sheetId': 'lesson:$id'}),
         (rows) => rows.length == roster.length,
       );
       await persisted(
@@ -1729,7 +1729,7 @@ Future<void> main() async {
       );
       expect(
         (await baseline.schoolClient.attendance.list({
-          'lessonSessionId': id,
+          'sheetId': 'lesson:$id',
         })).length,
         saved.length,
       );

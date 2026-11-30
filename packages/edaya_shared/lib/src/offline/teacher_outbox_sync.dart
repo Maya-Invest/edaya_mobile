@@ -164,7 +164,8 @@ Future<void> syncTeacherOutboxEntry(
     case TeacherOutboxKind.correction:
       throw StateError('A correction must carry a supported named command');
     case TeacherOutboxKind.attendance:
-      await client.recordAttendance(entry.payload);
+      // A bare mark from a build before attendance calls; its command is gone.
+      throw RetiredTeacherWrite(systemL10n().retiredLegacyAttendance);
     case TeacherOutboxKind.logbook:
       throw StateError('A logbook must carry a versioned command');
     case TeacherOutboxKind.mark:

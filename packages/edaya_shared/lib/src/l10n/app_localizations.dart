@@ -1676,6 +1676,12 @@ abstract class AppLocalizations {
   /// **'You can only record attendance for lessons you teach.'**
   String get attendanceRecordingLessonOnly;
 
+  /// No description provided for @attendanceDailyClassOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This class takes attendance once a day. Use today\'s register for the class.'**
+  String get attendanceDailyClassOnly;
+
   /// No description provided for @noCurriculumChaptersLinked.
   ///
   /// In en, this message translates to:
@@ -3961,6 +3967,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Attendance for a retired activity cannot be submitted.'**
   String get retiredActivityAttendance;
+
+  /// No description provided for @retiredLegacyAttendance.
+  ///
+  /// In en, this message translates to:
+  /// **'This attendance was saved by an older version of the app and can no longer be sent. Take the register again.'**
+  String get retiredLegacyAttendance;
 
   /// No description provided for @showTestCode.
   ///

@@ -286,7 +286,12 @@ class DemoSchool {
           };
         }
       case 'entities':
-        final table = parts[2], action = parts.last;
+        // Attendance records are served at `attendance-records`; saved demo
+        // schools keep them in their original `attendance` table.
+        final table = parts[2] == 'attendance-records'
+                ? 'attendance'
+                : parts[2],
+            action = parts.last;
         if (method == 'GET') {
           final row = one(table, action);
           if (!visible(table, row)) throw ApiError(404, path);

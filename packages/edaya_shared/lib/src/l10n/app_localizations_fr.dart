@@ -986,6 +986,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Vous pouvez faire l’appel uniquement pour les cours que vous enseignez.';
 
   @override
+  String get attendanceDailyClassOnly =>
+      'Cette classe fait l’appel une fois par jour. Utilisez l’appel du jour de la classe.';
+
+  @override
   String get noCurriculumChaptersLinked =>
       'Aucun chapitre de programme lié à cette matière.';
 
@@ -2312,6 +2316,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get retiredActivityAttendance =>
       'La présence à une activité supprimée ne peut plus être envoyée.';
+
+  @override
+  String get retiredLegacyAttendance =>
+      'Cette présence a été enregistrée par une ancienne version de l\'application et ne peut plus être envoyée. Refaites l\'appel.';
 
   @override
   String get showTestCode => 'Saisir le code de test';
