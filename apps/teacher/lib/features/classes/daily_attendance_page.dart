@@ -74,8 +74,8 @@ class DailyAttendanceController extends LevitController {
     message('');
     busy(true);
     try {
-      final call = await client().runQuery('get-teacher-attendance-call', {
-        'anchor': anchor,
+      final call = await client().runQuery(AttendanceCallCommands.getCall, {
+        'occurrence': anchor,
       });
       version = (call['version'] as num).toInt();
       submitted(call['submitted'] as bool);
@@ -201,11 +201,11 @@ class DailyAttendanceController extends LevitController {
 
   Future<bool> _saveDraft(List<Map<String, dynamic>> previous) async {
     final result = await send(
-      'save-teacher-attendance-draft',
+      AttendanceCallCommands.saveDraft,
       {
         'requestId': newSchoolRequestId(),
         'expectedVersion': version,
-        'anchor': anchor,
+        'occurrence': anchor,
         'entries': [
           for (final current in rows.value)
             if (current['status'] != null)
@@ -238,7 +238,7 @@ class DailyAttendanceController extends LevitController {
     String id,
     TeacherOutboxKind kind,
   ) async {
-    final exclusive = command != 'save-teacher-attendance-draft';
+    final exclusive = command != AttendanceCallCommands.saveDraft;
     if (exclusive) busy(true);
     try {
       final result = await client().runCommand(command, body);
@@ -290,8 +290,8 @@ class DailyAttendanceController extends LevitController {
         .firstOrNull;
     final result = await send(
       departure
-          ? 'record-teacher-attendance-departure'
-          : 'record-teacher-attendance-arrival',
+          ? AttendanceCallCommands.departure
+          : AttendanceCallCommands.arrival,
       (queued?.payload['body'] as Map?)?.cast<String, dynamic>() ??
           {
             'requestId': newSchoolRequestId(),
@@ -359,18 +359,18 @@ class DailyAttendanceController extends LevitController {
           await outbox.remove(entry.id);
         }
       }
-      final call = await client().runQuery('get-teacher-attendance-call', {
-        'anchor': anchor,
+      final call = await client().runQuery(AttendanceCallCommands.getCall, {
+        'occurrence': anchor,
       });
       if (call['submitted'] == true || call['version'] != version) {
         await load();
         if (!submitted.value) message(systemL10n().rollRegisterChanged);
         return;
       }
-      await client().runCommand('submit-teacher-attendance', {
+      await client().runCommand(AttendanceCallCommands.submit, {
         'requestId': newSchoolRequestId(),
         'expectedVersion': call['version'],
-        'anchor': anchor,
+        'occurrence': anchor,
         'entries': [],
       });
       await load();

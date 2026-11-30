@@ -243,7 +243,8 @@ extension DemoTeaching on DemoSchool {
   Object? teachingQuery(String name, Row b) {
     switch (name) {
       case 'get-teacher-attendance-call':
-        return attendanceCall(b['anchor']);
+      case 'get-attendance-call':
+        return attendanceCall(b['occurrence'] ?? b['anchor']);
       case 'get-teacher-workflow-state':
         final p = b['proposal'] as Map;
         if (p['workflow'] == 'discipline') {
@@ -398,12 +399,16 @@ extension DemoTeaching on DemoSchool {
     switch (name) {
       case 'save-teacher-attendance-draft':
       case 'submit-teacher-attendance':
-        final anchor = b['anchor'] as Row, call = attendanceCall(anchor);
+      case 'save-attendance-draft':
+      case 'submit-attendance':
+        final anchor = (b['occurrence'] ?? b['anchor']) as Row,
+            call = attendanceCall(anchor);
         checkVersion(b['expectedVersion'], call['version']);
         if (call['submitted'] == true) {
           throw ApiError(409, 'ATTENDANCE_SUBMITTED');
         }
-        final submit = name == 'submit-teacher-attendance';
+        final submit =
+            name == 'submit-teacher-attendance' || name == 'submit-attendance';
         final entries = (b['entries'] ?? call['entries']) as List;
         if (submit && entries.length != (call['students'] as List).length) {
           throw ApiError(409, 'INCOMPLETE_ATTENDANCE');
@@ -419,6 +424,9 @@ extension DemoTeaching on DemoSchool {
               'classGroupId': call['classGroupId'],
               'scope': anchor['kind'],
               'lessonSessionId': anchor['lessonSessionId'],
+              'sheetId': anchor['lessonSessionId'] != null
+                  ? "lesson:${anchor['lessonSessionId']}"
+                  : "daily:${call['classGroupId']}:${call['date']}",
               'workflowVersion': 0,
             });
           }
@@ -431,6 +439,8 @@ extension DemoTeaching on DemoSchool {
         });
       case 'record-teacher-attendance-arrival':
       case 'record-teacher-attendance-departure':
+      case 'record-attendance-arrival':
+      case 'record-attendance-departure':
         final record = one('attendance', b['recordId']);
         checkVersion(b['expectedVersion'], record['workflowVersion']);
         return put('attendance', {

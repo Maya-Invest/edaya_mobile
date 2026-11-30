@@ -422,7 +422,9 @@ Future<void> main() async {
         'studentId': studentId,
         'legalGuardian': true,
       });
-      addTearDown(() => owner.schoolClient.guardianLinks.delete(id: linkId));
+      // No command removes a guardian link, so the link stays for the rest of
+      // this suite's seeded school. The second guardian's own scenarios only
+      // require more than one child, which an extra child keeps true.
       final other = await PortalSession.signIn(
         config: session.config.withGuardianEmail(secondGuardian.email),
         actorKind: 'guardian',

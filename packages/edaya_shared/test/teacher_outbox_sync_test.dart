@@ -329,6 +329,58 @@ void main() {
       );
     },
   );
+  test(
+    'attendance queued before the shared commands replays under the shared names with the same request id',
+    () async {
+      final transport = _RecordingTransport();
+      final client = createSchoolClient(transport);
+      final draft = buildTeacherOutboxEntry(
+        id: 'attendance-call-lesson-1',
+        kind: TeacherOutboxKind.attendance,
+        idempotencyKey: 'attendance-call-lesson-1',
+        payload: {
+          'command': 'save-teacher-attendance-draft',
+          'body': {
+            'requestId': 'queued-before-upgrade',
+            'expectedVersion': 2,
+            'anchor': {'kind': 'lesson', 'lessonSessionId': 'lesson-1'},
+            'entries': [
+              {'studentId': 's1', 'status': 'absent'},
+            ],
+          },
+        },
+      );
+      final departure = buildTeacherOutboxEntry(
+        id: 'departure-r1',
+        kind: TeacherOutboxKind.attendance,
+        idempotencyKey: 'departure-r1',
+        payload: {
+          'command': 'record-teacher-attendance-departure',
+          'body': {
+            'requestId': 'queued-departure',
+            'recordId': 'r1',
+            'expectedVersion': 1,
+            'occurredAt': '2026-11-30T10:00:00.000Z',
+          },
+        },
+      );
+      await syncTeacherOutboxEntry(client, draft);
+      await syncTeacherOutboxEntry(client, departure);
+      expect(transport.paths, [
+        endsWith('/save-attendance-draft'),
+        endsWith('/record-attendance-departure'),
+      ]);
+      expect(transport.bodies.first, {
+        'requestId': 'queued-before-upgrade',
+        'expectedVersion': 2,
+        'occurrence': {'kind': 'lesson', 'lessonSessionId': 'lesson-1'},
+        'entries': [
+          {'studentId': 's1', 'status': 'absent'},
+        ],
+      });
+      expect(transport.bodies.last['requestId'], 'queued-departure');
+    },
+  );
 }
 
 class _RecordingTransport implements Transport {

@@ -197,6 +197,26 @@ class AttendanceListController extends LevitController
     unawaited(loadAttendance());
   }
 
+  /// The sheets of [rows], by id. A sheet the family cannot read falls back
+  /// to what its id encodes.
+  Future<Map<String, Map<String, dynamic>>> _attendanceSheets(
+    api.SchoolClient client,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final ids = rows
+        .map((row) => row['sheetId'])
+        .whereType<String>()
+        .toSet()
+        .toList();
+    if (ids.isEmpty) return const {};
+    try {
+      final sheets = await client.attendanceSheets.listAll(entitiesByIds(ids));
+      return {for (final sheet in sheets) sheet['id'] as String: sheet};
+    } on Object {
+      return const {};
+    }
+  }
+
   Future<void> loadAttendance() async {
     final studentId = _studentContext.activeStudentId;
     if (studentId == null) {
@@ -207,10 +227,16 @@ class AttendanceListController extends LevitController
       try {
         final client = _schoolClient();
         final rows = await client.attendance.listAll(studentScope(studentId));
+        final sheets = await _attendanceSheets(client, rows);
         final parsed =
             rows
                 .where(AttendanceRecord.isSupported)
-                .map(AttendanceRecord.fromJson)
+                .map(
+                  (row) => AttendanceRecord.fromJson(
+                    row,
+                    sheet: sheets[row['sheetId']],
+                  ),
+                )
                 .toList()
               ..sort((a, b) => b.date.compareTo(a.date));
         records(parsed);

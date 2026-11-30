@@ -163,3 +163,48 @@ Future<Map<String, dynamic>> createInboxFixture(
   }
   throw StateError('Required unread message delivery was not materialized');
 }
+
+var _lessonSlot = DateTime.now().millisecondsSinceEpoch;
+
+/// A lesson of its own for one scenario, on the same day and class subject as
+/// [like]. Lessons are created by the timetable, not by a generic save: this
+/// saves a one-off schedule and materializes it. Each call takes another
+/// five-minute evening slot, so fixtures in one run do not collide.
+/// Materialization names the subject's assigned teachers on the lesson, so it
+/// is on their timetables.
+Future<Map<String, dynamic>> createLessonFixture(
+  PortalSession owner,
+  Map<String, dynamic> like,
+) async {
+  final client = owner.schoolClient;
+  final scheduleId = fixtureId('lesson-schedule');
+  final start = 18 * 60 + (_lessonSlot++ % 60) * 5;
+  String time(int minutes) =>
+      '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+      '${(minutes % 60).toString().padLeft(2, '0')}';
+  await client.saveSchedule({
+    'schedule': {
+      'id': scheduleId,
+      'schoolId': like['schoolId'],
+      'classGroupId': like['classGroupId'],
+      'scheduleKind': 'lesson',
+      'classSubjectId': like['classSubjectId'],
+      'title': scheduleId,
+      'isRecurring': false,
+      'specificDate': (like['startsAt'] as String).substring(0, 10),
+      'startTime': time(start),
+      'endTime': time(start + 5),
+    },
+    'materialize': true,
+  });
+  final lessons = await client.lessonSessions.list({'scheduleId': scheduleId});
+  if (lessons.length != 1) {
+    throw StateError(
+      'Schedule $scheduleId materialized ${lessons.length} lessons, expected 1',
+    );
+  }
+  final id = lessons.single['id'] as String;
+  // Scenarios find their lesson on screen by its label.
+  await client.updateLessonSession({'lessonSessionId': id, 'displayLabel': id});
+  return client.lessonSessions.get(id);
+}

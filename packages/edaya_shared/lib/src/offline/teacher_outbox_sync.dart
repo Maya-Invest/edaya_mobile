@@ -1,5 +1,6 @@
 import 'package:edaya_api_client/edaya_api_client.dart';
 
+import '../api/attendance_call.dart';
 import '../api/evaluation_data.dart';
 import '../l10n/l10n_lookup.dart';
 import 'teacher_outbox_models.dart';
@@ -140,11 +141,14 @@ Future<void> syncTeacherOutboxEntry(
       return;
     throw StateError('Open this lesson to review the recovered logbook draft.');
   }
-  final command = entry.payload['command'];
-  final body = entry.payload['body'];
+  // Entries queued before the shared attendance commands replay under their new names.
+  final payload = upgradeLegacyAttendancePayload(entry.payload);
+  final command = payload['command'];
+  final body = payload['body'];
   const workflowCommands = {
-    'save-teacher-attendance-draft',
-    'record-teacher-attendance-arrival',
+    AttendanceCallCommands.saveDraft,
+    AttendanceCallCommands.arrival,
+    AttendanceCallCommands.departure,
     'save-teacher-logbook',
     'request-teacher-correction',
     'revise-teacher-correction',

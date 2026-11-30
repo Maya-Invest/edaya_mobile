@@ -50,7 +50,7 @@ class _RegisterTransport extends SwitchableTransport {
         request.url.path.endsWith('/daily-attendance-status')) {
       statusClasses.add(request.url.queryParameters['classGroupId']);
     }
-    if (request.url.path.endsWith('/get-teacher-attendance-call'))
+    if (request.url.path.endsWith('/get-attendance-call'))
       detailReads++;
     return super.send(request);
   }
@@ -276,14 +276,7 @@ Future<void> main() async {
       'classSubjectId': profile.expectedClassSubjectIds.first,
     });
     expect(lessons, isNotEmpty, reason: 'Required assigned lesson fixture');
-    final row = {
-      ...lessons.first,
-      'id': 'ui-lesson-${DateTime.now().microsecondsSinceEpoch}',
-      'sessionNote': null,
-    };
-    row['displayLabel'] = row['id'];
-    await owner.schoolClient.lessonSessions.save(row);
-    return row;
+    return createLessonFixture(owner, lessons.first);
   }
 
   testWidgets(
@@ -478,9 +471,9 @@ Future<void> main() async {
       final lesson = await lessonFixture();
       final id = lesson['id'] as String;
       final initialCall = await baseline.schoolClient.runQuery(
-        'get-teacher-attendance-call',
+        'get-attendance-call',
         {
-          'anchor': {'kind': 'lesson', 'lessonSessionId': id},
+          'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
         },
       );
       expect(initialCall['students'] as List, isNotEmpty);
@@ -516,9 +509,9 @@ Future<void> main() async {
         await tester.tap(chip);
         await persisted(tester, () async {
           final snapshot = await baseline.schoolClient.runQuery(
-            'get-teacher-attendance-call',
+            'get-attendance-call',
             {
-              'anchor': {'kind': 'lesson', 'lessonSessionId': id},
+              'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
             },
           );
           return (snapshot['entries'] as List)
@@ -545,9 +538,9 @@ Future<void> main() async {
       );
       await tapPageAction(tester, 'Terminer l’appel');
       final call = await baseline.schoolClient.runQuery(
-        'get-teacher-attendance-call',
+        'get-attendance-call',
         {
-          'anchor': {'kind': 'lesson', 'lessonSessionId': id},
+          'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
         },
       );
       final roster = call['students'] as List;
@@ -601,13 +594,13 @@ Future<void> main() async {
       final teacherId = harness.context.grants.actorId;
       final original = await owner.schoolClient.classGroups.get('ci-6b');
       final classId = fixtureId('daily-class');
-      await owner.schoolClient.classGroups.save({
+      await owner.schoolClient.createClassGroup({
         ...original,
         'id': classId,
         'name': classId,
         'attendanceMode': 'daily',
       });
-      await owner.schoolClient.teacherAssignments.save({
+      await owner.schoolClient.assignTeacher({
         'id': fixtureId('daily-assignment'),
         'teacherId': teacherId,
         'academicYearId': profile.academicYearId,
@@ -663,8 +656,8 @@ Future<void> main() async {
         (busy) => !busy,
       );
       final call = await harness.portalSession.schoolClient.runQuery(
-        'get-teacher-attendance-call',
-        {'anchor': controller.anchor},
+        'get-attendance-call',
+        {'occurrence': controller.anchor},
       );
       expect(call['submitted'], false);
       expect(call['records'], isEmpty);
@@ -672,8 +665,8 @@ Future<void> main() async {
       await persisted(
         tester,
         () => harness.portalSession.schoolClient.runQuery(
-          'get-teacher-attendance-call',
-          {'anchor': controller.anchor},
+          'get-attendance-call',
+          {'occurrence': controller.anchor},
         ),
         (call) => call['submitted'] == true,
       );
@@ -691,8 +684,8 @@ Future<void> main() async {
       final reopened = await persisted(
         tester,
         () => harness.portalSession.schoolClient.runQuery(
-          'get-teacher-attendance-call',
-          {'anchor': controller.anchor},
+          'get-attendance-call',
+          {'occurrence': controller.anchor},
         ),
         (call) => (call['records'] as List).whereType<Map>().any(
           (r) => r['studentId'] == studentId && r['departedAt'] != null,
@@ -729,15 +722,14 @@ Future<void> main() async {
       }
 
       final teacherId = harness.context.grants.actorId;
-      await owner.schoolClient.incidents.save({
+      // The teacher reports it, as the app does: the reporter is the actor.
+      await baseline.schoolClient.recordIncident({
         'id': id,
         'schoolId': harness.context.grants.schoolId,
         'classGroupId': profile.primaryClassGroupId,
-        'reporterId': teacherId,
         'title': id,
         'description': 'Original facts',
         'kind': 'minor_infraction',
-        'status': 'open',
         'date': DateTime.now().toUtc().toIso8601String(),
       });
       final roster = await owner.schoolClient.enrollments.list(
@@ -746,7 +738,7 @@ Future<void> main() async {
           academicYearId: profile.academicYearId,
         ),
       );
-      await owner.schoolClient.studentIncidentInvolvements.save({
+      await baseline.schoolClient.addStudentInvolvement({
         'id': fixtureId('discipline-participant'),
         'incidentId': id,
         'studentId': roster.first['studentId'],
@@ -1298,10 +1290,14 @@ Future<void> main() async {
       );
       final lesson = await lessonFixture();
       final id = lesson['id'] as String;
+      expect(
+        lesson['timetableTeacherIds'],
+        contains(harness.context.grants.actorId),
+        reason: 'A scheduled lesson names its subject teacher',
+      );
       final now = DateTime.now().toUtc();
-      await owner.schoolClient.lessonSessions.save({
-        ...lesson,
-        'timetableTeacherIds': [harness.context.grants.actorId],
+      await owner.schoolClient.rescheduleOccurrence({
+        'lessonSessionId': id,
         'startsAt': now.subtract(const Duration(minutes: 1)).toIso8601String(),
         'endsAt': now.add(const Duration(minutes: 45)).toIso8601String(),
       });
@@ -1662,9 +1658,9 @@ Future<void> main() async {
       final lesson = await lessonFixture();
       final id = lesson['id'] as String;
       final call = await baseline.schoolClient.runQuery(
-        'get-teacher-attendance-call',
+        'get-attendance-call',
         {
-          'anchor': {'kind': 'lesson', 'lessonSessionId': id},
+          'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
         },
       );
       final roster = call['students'] as List;

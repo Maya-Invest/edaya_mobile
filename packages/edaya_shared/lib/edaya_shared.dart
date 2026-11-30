@@ -22,6 +22,7 @@ export 'src/app/edaya_typography.dart';
 export 'src/app/theme.dart';
 export 'src/academic/logbook_note.dart';
 export 'src/academic/normalized_average.dart';
+export 'src/api/attendance_call.dart';
 export 'src/api/attendance_data.dart';
 export 'src/api/document_issuance.dart';
 export 'src/api/evaluation_data.dart';

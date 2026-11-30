@@ -472,11 +472,14 @@ void main() {
         'view': 'recorded',
       };
       final lesson = await client.lessonSessions.get('demo-math-b-lesson-0');
+      // Lessons are created by domain commands; seed the copies in the store.
       for (var i = 0; i < 30; i++) {
-        await client.lessonSessions.save({
-          ...lesson,
-          'id': 'copy-${i.toString().padLeft(2, '0')}',
-        });
+        await store.request(
+          'POST',
+          '/core/entities/lesson-sessions/save',
+          {...lesson, 'id': 'copy-${i.toString().padLeft(2, '0')}'},
+          null,
+        );
       }
       final first = await client.getTeacherLogbook(selection);
       expect(first['items'], hasLength(30));
