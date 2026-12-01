@@ -49,11 +49,11 @@ Signing JSON (base64 values must be single-line encodings):
 }
 ```
 
-The `.p12` must contain the private key and an unexpired Apple Distribution certificate from team `SQFU4GGCX2`. Both profiles must include that certificate, match the exact bundle IDs above, and be **App Store distribution** profiles. Development, ad-hoc, wildcard, expired and enterprise profiles are rejected. Enable Push Notifications for both identifiers and Associated Domains for Guardian, then regenerate profiles if capabilities changed. Keep existing Firebase iOS registrations and APNs configuration; the App Store Connect API key is separate from the Firebase/APNs key. See [Apple push notifications](apple-push-notifications.md).
+The `.p12` must contain the private key and an unexpired Apple Distribution certificate from team `SQFU4GGCX2`. Both profiles must include that certificate, match the exact bundle IDs above, and be **App Store distribution** profiles. Development, ad-hoc, wildcard, expired and enterprise profiles are rejected. Enable Push Notifications for both identifiers, then regenerate profiles if capabilities changed. Keep existing Firebase iOS registrations and APNs configuration; the App Store Connect API key is separate from the Firebase/APNs key. See [Apple push notifications](apple-push-notifications.md).
 
 Create both App Store Connect app records before the first upload. Complete agreements, app information, privacy declarations, export compliance, screenshots, review contact and demo access as required. The workflow does not invent compliance answers or replace store metadata. References: [Flutter iOS deployment](https://docs.flutter.dev/deployment/ios), [Fastlane API keys](https://docs.fastlane.tools/app-store-connect-api/), [TestFlight uploads](https://docs.fastlane.tools/actions/upload_to_testflight/).
 
-The sibling frontend's `apple-app-site-association` now includes `SQFU4GGCX2.ca.maya-invest.edaya.guardian` alongside the original identity. Deploy that file to the configured invitation hosts for v2 Universal Links; publishing the mobile app alone does not update the website.
+For invitation acceptance, tap the role-scoped invitation link (`https://app.edayaplus.com/invite/guardian/...` or `/invite/teacher/...`) to open EDaya or EDaya Prof directly via Universal Links. Enable **Associated Domains** on both App IDs before regenerating App Store provisioning profiles.
 
 ## Build versions and evidence
 

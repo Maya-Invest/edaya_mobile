@@ -74,7 +74,7 @@ String? recordOwnerForRead(Uri location, String path, Map body) {
   if (parts.first == 'evaluations' && parts.length >= 3) {
     if (parts[1] == 'avis') {
       return path.endsWith('/get-teacher-family-feedback-result') &&
-              body['campaignId'] == parts[2]
+              body['targetId'] == parts[2]
           ? '/evaluations/avis'
           : null;
     }
@@ -112,6 +112,12 @@ String? recordOwnerForRead(Uri location, String path, Map body) {
         : null;
   }
   if (parts.first == 'incidents' && parts.length == 3) {
+    final uri = Uri.parse(path);
+    if (uri.path.endsWith('/teacher/incidents/detail') &&
+        uri.queryParameters['classGroupId'] == parts[1] &&
+        uri.queryParameters['incidentId'] == parts[2]) {
+      return '/incidents';
+    }
     return path.endsWith('/incidents/list') && body['classGroupId'] == parts[1]
         ? '/incidents'
         : null;

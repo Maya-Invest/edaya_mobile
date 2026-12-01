@@ -19,7 +19,6 @@ import '../features/fees/payment_detail_page.dart';
 import '../features/inbox/inbox_routes.dart';
 import '../features/inbox/message_detail_page.dart';
 import '../features/inbox/models/inbox_delivery.dart';
-import '../features/invite/invitation_page.dart';
 import '../features/login/login_page.dart';
 import '../features/scolarite/legacy_result_link.dart';
 import '../features/scolarite/progress_page.dart';
@@ -63,11 +62,9 @@ GoRouter createRouter({
       await prepareGuardianContext(
         auth: context.levit.find<AuthClient>(),
         session: liveSession,
-        year: liveAcademicYear,
         student: liveStudentContext,
       );
     } else {
-      await liveAcademicYear.loadYears();
       await liveStudentContext.initializeFromSession();
     }
     if (context != null && context.mounted) {
@@ -101,34 +98,22 @@ GoRouter createRouter({
         return guardianLoginRoute;
       }
 
-      final incoming = parseInvitationDeepLink(state.uri);
-      if (demo &&
-          (incoming != null ||
-              state.matchedLocation.startsWith('/invite/') ||
-              state.matchedLocation == '/waiting'))
-        return guardianHomeRoute;
-      if (incoming != null) {
-        livePending.remember(incoming.token);
-      } else {
-        final routeToken = state.pathParameters['token'];
-        if (routeToken != null && routeToken.trim().isNotEmpty) {
-          livePending.remember(routeToken);
-        }
+      if (isInvitationRoutePath(state.matchedLocation)) {
+        return demo ? guardianHomeRoute : null;
       }
-
       if (liveSession.isAuthenticated && state.matchedLocation == '/children') {
         return null;
       }
       if (liveSession.isAuthenticated &&
           liveSession.needsProfileSelection &&
-          incoming == null &&
-          livePending.token == null) {
+          !livePending.resumeAfterLogin) {
         return '/children';
       }
       return resolveGuardianAuthRedirect(
         isAuthenticated: liveSession.isAuthenticated,
         matchedLocation: state.matchedLocation,
-        pendingInvitationToken: livePending.token,
+        resumeInvitation: livePending.resumeAfterLogin,
+        resumeInvitationRoute: livePending.routePath,
         hasSchoolSession: liveSession.hasSchoolSession,
         linkedStudentsResolved: liveStudentContext.linkedStudentsResolved.value,
         hasLinkedStudents: liveStudentContext.hasLinkedStudents,
@@ -143,10 +128,12 @@ GoRouter createRouter({
             mockStore: mockStore,
             defaultEmail: kDebugMode ? ApiConfig.devGuardianEmail : '',
             onSignInSuccess: () async {
-              final pending = pendingInvitation?.token;
-              if (pending != null) {
+              final resumeRoute = pendingInvitation?.resumeAfterLogin == true
+                  ? pendingInvitation?.routePath
+                  : null;
+              if (resumeRoute != null) {
                 if (context.mounted) {
-                  context.go(invitationRoutePath(pending));
+                  context.go(resumeRoute);
                 }
                 return;
               }
@@ -157,9 +144,17 @@ GoRouter createRouter({
       ),
       guardianRoute(path: '/profiles', redirect: (_, _) => '/children'),
       guardianRoute(
-        path: '/invite/:token',
+        path: '/account_linking/guardian/:token',
+        redirect: (_, state) => accountLinkingInvitationRoute(
+          'guardian',
+          state.pathParameters['token'] ?? '',
+        ),
+      ),
+      guardianRoute(
+        path: '/invite/guardian/:token',
         builder: (context, state) => InvitationPage(
           token: state.pathParameters['token'] ?? '',
+          routePath: state.uri.path,
           onAccepted: () => completePostAuthNavigation(context),
           onContinueToLogin: () async {
             if (context.mounted) context.go(guardianLoginRoute);
@@ -209,8 +204,10 @@ GoRouter createRouter({
           ),
           guardianRoute(
             path: '/session/:id',
-            builder: (context, state) =>
-                SessionDetailPage(sessionId: state.pathParameters['id']!),
+            builder: (context, state) => SessionDetailPage(
+              sessionId: state.pathParameters['id']!,
+              kindHint: state.extra is String ? state.extra as String : null,
+            ),
           ),
           guardianRoute(
             path: '/scolarite',
@@ -328,34 +325,37 @@ GoRouter createRouter({
                 routes: [
                   guardianRoute(
                     path: ':campaignId',
-                    builder: (context, state) {
-                      final campaignId = state.pathParameters['campaignId']!;
-                      final extra = state.extra;
-                      String? studentId;
-                      if (extra is GuardianFamilyFeedbackCampaign) {
-                        studentId = extra.studentId;
-                      } else {
-                        try {
-                          studentId = context.levit
+                    builder: (context, state) => GuardianFeedbackCampaignPage(
+                      campaignId: state.pathParameters['campaignId']!,
+                    ),
+                    routes: [
+                      guardianRoute(
+                        path: ':targetId',
+                        builder: (context, state) => LWatch(() {
+                          final selection = context.levit
                               .find<StudentContextController>()
-                              .activeStudentId;
-                        } on Object {
-                          studentId = null;
-                        }
-                      }
-                      if (studentId == null || studentId.isEmpty) {
-                        return RouteErrorPage(
-                          message: context.tr.studentNotFoundForThisSurvey,
-                        );
-                      }
-                      return GuardianFamilyFeedbackQuestionnairePage(
-                        questionnaireArgs:
-                            GuardianFamilyFeedbackQuestionnaireArgs(
-                              campaignId: campaignId,
-                              studentId: studentId,
-                            ),
-                      );
-                    },
+                              .verifiedSelection;
+                          if (selection == null ||
+                              selection.studentId !=
+                                  state.uri.queryParameters['studentId']) {
+                            return RouteErrorPage(
+                              message: context.tr.studentNotFoundForThisSurvey,
+                            );
+                          }
+                          final target = state.pathParameters['targetId']!;
+                          return GuardianFamilyFeedbackQuestionnairePage(
+                            key: ValueKey((selection, target)),
+                            questionnaireArgs:
+                                GuardianFamilyFeedbackQuestionnaireArgs(
+                                  campaignId:
+                                      state.pathParameters['campaignId']!,
+                                  targetId: target,
+                                  studentId: selection.studentId,
+                                ),
+                          );
+                        }),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -411,7 +411,7 @@ GoRoute guardianRoute({
       path == 'fee/:id' ||
       path == 'payment/:id' ||
       path == 'message/:id' ||
-      path == ':campaignId';
+      path == ':targetId';
   Widget content(BuildContext context, GoRouterState state) {
     Widget child = builder!(context, state);
     final location = state.uri.path;
@@ -461,7 +461,7 @@ GoRoute guardianRoute({
                       'Payment details',
                     ),
                     'message/:id' => words(context, 'Message', 'Message'),
-                    ':campaignId' => words(
+                    ':targetId' => words(
                       context,
                       'Questionnaire',
                       'Questionnaire',

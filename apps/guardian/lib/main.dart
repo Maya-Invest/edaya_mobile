@@ -19,20 +19,16 @@ Future<void> guardianFcmBackgroundHandler(RemoteMessage message) {
   );
 }
 
+//
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   tzdata.initializeTimeZones();
   final demo = await DemoStore.resume(DemoRole.guardian);
   Future<void> prepareLive() async {
-    configureEdayaFcm(
-      firebaseOptions: DefaultFirebaseOptions.currentPlatform,
-      notificationConfig: PushNotificationConfigs.guardian,
-    );
+    configureEdayaFcm(firebaseOptions: DefaultFirebaseOptions.currentPlatform, notificationConfig: PushNotificationConfigs.guardian);
     FirebaseMessaging.onBackgroundMessage(guardianFcmBackgroundHandler);
-    if (Firebase.apps.isEmpty)
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
+    if (Firebase.apps.isEmpty) await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   }
 
   if (demo == null) await prepareLive();

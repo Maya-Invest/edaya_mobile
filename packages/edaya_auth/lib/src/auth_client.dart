@@ -71,6 +71,7 @@ class AuthClient {
   final String? _originOverride;
   final http.Client _client;
   final CookieJar _cookieJar;
+  final directoryCache = contract.ConditionalReadCache();
 
   String get baseUrl => _baseUrlProvider?.call() ?? _baseUrl;
 
@@ -100,6 +101,7 @@ class AuthClient {
   }
 
   void clearCredentials() {
+    directoryCache.clear();
     _generation++;
     _renewalCredential = null;
     _credentialOrigin = null;
@@ -238,19 +240,61 @@ class AuthClient {
     return _requestOtp(pending.path, pending.payload);
   }
 
-  /// Advertised availability; delivery choice is owned by Identity.
-  Future<bool> phoneAvailable() async {
+  Future<
+    ({
+      bool available,
+      bool emailAvailable,
+      Map<String, List<String>> prefixes,
+      List<String> methods,
+      String? preferred,
+    })
+  >
+  phoneDeliveryOptions() async {
     final response = await _send('GET', '/edaya/methods');
     final body = _decodeBody(response);
-    return response.statusCode < 400 &&
-        body is Map &&
-        (body['methods'] as List? ?? []).any(
-          (method) =>
-              method is Map &&
-              method['kind'] == 'phone' &&
-              method['available'] == true,
-        );
+    var emailAvailable = true;
+    if (response.statusCode < 400 && body is Map) {
+      final entries = (body['methods'] as List? ?? []).whereType<Map>();
+      emailAvailable = !entries.any(
+        (m) => m['kind'] == 'email' && m['available'] == false,
+      );
+      for (final method in entries) {
+        if (method['kind'] == 'phone' && method['available'] == true) {
+          final methods = (method['channels'] as List? ?? [])
+              .whereType<String>()
+              .where((value) => value == 'sms' || value == 'whatsapp')
+              .toList();
+          final preferred = method['defaultChannel'];
+          return (
+            available: true,
+            emailAvailable: emailAvailable,
+            prefixes: {
+              for (final entry
+                  in (method['methodPrefixes'] as Map? ?? {}).entries)
+                if (entry.key is String && entry.value is List)
+                  entry.key as String: (entry.value as List)
+                      .whereType<String>()
+                      .toList(),
+            },
+            methods: methods,
+            preferred: methods.contains(preferred)
+                ? preferred as String
+                : methods.firstOrNull,
+          );
+        }
+      }
+    }
+    return (
+      available: false,
+      emailAvailable: emailAvailable,
+      prefixes: <String, List<String>>{},
+      methods: <String>[],
+      preferred: null,
+    );
   }
+
+  Future<bool> phoneAvailable() async =>
+      (await phoneDeliveryOptions()).available;
 
   /// Reads the currently published terms (or an explicitly enabled draft preview).
   Future<AuthResult<AuthTerms>> getTerms({String locale = 'fr'}) async {
@@ -283,9 +327,8 @@ class AuthClient {
     String channel = 'email',
     String locale = 'fr',
     AuthTermsAcceptance? termsAcceptance,
-    String? invitationToken,
   }) async {
-    if (!['email', 'phone', 'whatsapp'].contains(channel)) {
+    if (!['email', 'phone', 'whatsapp', 'sms'].contains(channel)) {
       return const AuthResult.failure(
         AuthError(
           message: 'Unsupported verification channel',
@@ -297,10 +340,10 @@ class AuthClient {
       '/edaya/otp/start',
       contract.AuthStart(
         kind: channel == 'email' ? 'email' : 'phone',
+        channel: channel == 'sms' || channel == 'whatsapp' ? channel : null,
         value: value,
         locale: locale,
         termsAcceptance: termsAcceptance,
-        invitationToken: channel == 'email' ? invitationToken : null,
       ).toJson(),
     );
   }
@@ -415,7 +458,7 @@ class AuthClient {
     bool recoveryEligible = false,
     String locale = 'fr',
   }) async {
-    if (!['email', 'phone', 'whatsapp'].contains(channel)) {
+    if (!['email', 'phone', 'whatsapp', 'sms'].contains(channel)) {
       return const AuthResult.failure(
         AuthError(
           message: 'Unsupported verification channel',
@@ -427,6 +470,7 @@ class AuthClient {
       '/edaya/identifiers/start',
       contract.AuthStart(
         kind: channel == 'email' ? 'email' : 'phone',
+        channel: channel == 'sms' || channel == 'whatsapp' ? channel : null,
         value: value,
         recoveryEligible: recoveryEligible,
         locale: locale,
@@ -446,6 +490,39 @@ class AuthClient {
       primaryStatus = null;
     }
     return result;
+  }
+
+  /// Uses this verified identifier for school profiles following sign-in contacts.
+  Future<AuthResult<void>> selectMessagingPrimary(String id) async =>
+      _readVoidResult(
+        await _send('POST', '/edaya/identifiers/messaging-primary', {
+          'identifierId': id,
+        }),
+      );
+
+  /// Account notification language: `fr`, `en`, or `null` for each sending
+  /// school's default.
+  Future<AuthResult<String?>> notificationLanguage() async => _readLanguage(
+    await _send('POST', '/edaya/notification-language', const {}),
+  );
+
+  /// Stores [locale] (`fr`, `en`, or `null` for the school default).
+  Future<AuthResult<String?>> selectNotificationLanguage(
+    String? locale,
+  ) async => _readLanguage(
+    await _send('POST', '/edaya/notification-language/select', {
+      'locale': locale,
+    }),
+  );
+
+  AuthResult<String?> _readLanguage(http.Response response) {
+    final body = _decodeBody(response);
+    if (response.statusCode >= 400) return AuthResult.failure(_readError(body));
+    return AuthResult.success(
+      contract.AuthNotificationLanguage.fromJson(
+        Map<String, dynamic>.from(body as Map),
+      ).locale,
+    );
   }
 
   Future<AuthResult<void>> unlinkIdentifier(String id) async {
@@ -739,6 +816,28 @@ class AuthClient {
     }
   }
 
+  contract.SchoolClient get _invitationClient =>
+      contract.SchoolClient(_InvitationTransport(this));
+
+  String newInvitationRequestId() => _newRequestId();
+
+  Future<Map<String, dynamic>> verifyInvitation(String token) =>
+      contract.GeneratedSchoolClientPublic(
+        _invitationClient,
+      ).verifyInvitationClaim(payload: {'token': token});
+
+  Future<Map<String, dynamic>> completeInvitation(
+    Map<String, dynamic> payload,
+  ) async {
+    final result = await contract.GeneratedSchoolClientPublic(
+      _invitationClient,
+    ).completeInvitationClaim(payload: payload);
+    final token = result['token'];
+    if (result['state'] == 'accepted' && token is String)
+      restoreRenewalCredential(token);
+    return result;
+  }
+
   Future<http.Response> _send(
     String method,
     String path, [
@@ -748,7 +847,10 @@ class AuthClient {
     final routes = contract.authRoutes.values.where(
       (route) => route.path == '$basePath$path' && route.method == method,
     );
-    final uri = routes.isEmpty
+    final invitation = path.startsWith('/public/invitation-claims/');
+    final uri = invitation
+        ? Uri.parse(baseUrl).resolve(path)
+        : routes.isEmpty
         ? _resolveUri(path)
         : Uri.parse(baseUrl).resolve(routes.first.path);
     final headers = <String, String>{
@@ -760,7 +862,7 @@ class AuthClient {
     };
 
     if (!edayaHttpUsesBrowserCredentials &&
-        path.startsWith('/edaya/') &&
+        (invitation || path.startsWith('/edaya/')) &&
         !path.startsWith('/edaya/native/') &&
         _renewalCredential != null) {
       headers['Authorization'] = 'Bearer $_renewalCredential';
@@ -814,11 +916,12 @@ class OtpStatus {
     required this.nextResendAt,
     required this.canResend,
     required this.canSms,
+    this.canWhatsApp = false,
     required this.clockOffset,
   });
   final String challenge, channel, delivery, lifecycle;
   final int expiresAt, nextResendAt, clockOffset;
-  final bool canResend, canSms;
+  final bool canResend, canSms, canWhatsApp;
   factory OtpStatus.fromJson(Map<String, dynamic> json) {
     final now = DateTime.now().millisecondsSinceEpoch;
     final actions = json['actions'] as Map?;
@@ -831,6 +934,8 @@ class OtpStatus {
       nextResendAt: (json['nextResendAt'] as num?)?.toInt() ?? now + 60000,
       canResend: actions?['resend'] != false,
       canSms: actions?['sms'] == true,
+      canWhatsApp:
+          (json['alternatives'] as List?)?.contains('whatsapp') == true,
       clockOffset: ((json['serverNow'] as num?)?.toInt() ?? now) - now,
     );
   }
@@ -849,6 +954,7 @@ class OtpStatus {
     nextResendAt: next,
     canResend: canResend,
     canSms: canSms,
+    canWhatsApp: canWhatsApp,
     clockOffset: serverNow == null
         ? clockOffset
         : serverNow - DateTime.now().millisecondsSinceEpoch,
@@ -864,4 +970,25 @@ String _newRequestId() {
       .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
       .join();
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+class _InvitationTransport implements contract.Transport {
+  const _InvitationTransport(this.client);
+  final AuthClient client;
+  @override
+  Future<T> request<T>(
+    String method,
+    String path, {
+    contract.TransportRequestOptions? options,
+  }) async {
+    final response = await client._send(
+      method,
+      path,
+      options?.body as Map<String, dynamic>?,
+    );
+    final data = client._decodeBody(response);
+    if (response.statusCode >= 400)
+      throw contract.ApiError(response.statusCode, data);
+    return data as T;
+  }
 }

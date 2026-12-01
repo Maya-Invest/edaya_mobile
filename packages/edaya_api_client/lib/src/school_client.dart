@@ -45,6 +45,26 @@ class SchoolClient {
     return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
   }
 
+  Future<Map<String, dynamic>> runGetQuery(
+    String path,
+    Map<String, dynamic> payload, {
+    Future<void>? abortTrigger,
+  }) {
+    final keys = payload.keys.where((key) => payload[key] != null).toList()
+      ..sort();
+    final uri = Uri(
+      path: path,
+      queryParameters: keys.isEmpty
+          ? null
+          : {for (final key in keys) key: payload[key].toString()},
+    );
+    return _transport.request<Map<String, dynamic>>(
+      'GET',
+      uri.toString(),
+      options: TransportRequestOptions(abortTrigger: abortTrigger),
+    );
+  }
+
   Future<Map<String, dynamic>> runQuery(
     String publicName,
     Map<String, dynamic> payload,
@@ -70,6 +90,40 @@ class SchoolClient {
         if (row is Map) Map<String, dynamic>.from(row),
     ];
   }
+
+  /// Reads external delivery choices for the active school and recipient profile.
+  Future<Map<String, dynamic>> businessPreferences() =>
+      requestRoute('GET', schoolApiPath(['me', 'messaging']));
+
+  Future<Map<String, dynamic>> updateBusinessPreferences(
+    Map<String, dynamic> changes,
+  ) => requestRoute(
+    'POST',
+    schoolApiPath(['me', 'messaging', 'preferences']),
+    body: changes,
+  );
+
+  Future<String> startBusinessContact(
+    String kind,
+    String value,
+    String locale,
+  ) async {
+    final response = await requestRoute<Map<String, dynamic>>(
+      'POST',
+      schoolApiPath(['me', 'messaging', 'verify']),
+      body: {'kind': kind, 'value': value, 'locale': locale},
+    );
+    return response['challenge'] as String;
+  }
+
+  Future<Map<String, dynamic>> confirmBusinessContact(
+    String challenge,
+    String code,
+  ) => requestRoute(
+    'POST',
+    schoolApiPath(['me', 'messaging', 'confirm']),
+    body: {'challenge': challenge, 'code': code},
+  );
 
   Future<EffectiveGrantsResponse> effectiveGrants() async {
     final response = await _transport.request<Map<String, dynamic>>(

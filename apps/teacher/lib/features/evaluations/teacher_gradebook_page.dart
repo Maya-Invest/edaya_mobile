@@ -406,17 +406,14 @@ String markValue(LiveMarkRow row) => row.designation == 'absent'
     ? 'Absent'
     : row.designation == 'exempt'
     ? systemL10n().marksExempt
-    : row.mentionCode ??
-          (row.score == null
-              ? systemL10n().gradebookMissing
-              : formatGradeNumber(row.score));
+    : row.score == null
+    ? systemL10n().gradebookMissing
+    : row.formattedScore;
 String proposalValue(LiveMarksController c, Map row) =>
     row['designation'] == 'absent'
     ? 'Absent'
     : row['designation'] == 'exempt'
     ? systemL10n().marksExempt
-    : row['mentionId'] != null
-    ? c.mentionLabel(row['mentionId'] as String)
     : formatGradeNumber(row['score'] as num?);
 
 /// Restore the displayed selection while an unsaved-edit prompt is pending.

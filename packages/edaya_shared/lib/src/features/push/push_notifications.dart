@@ -136,6 +136,25 @@ Map<String, String> notificationMessageData(RemoteMessage message) {
 NotificationDeepLink? parseNotificationDeepLink(RemoteMessage message) {
   final data = notificationMessageData(message);
 
+  final route = data['route'] ?? data['path'];
+  final type = data['screen'] ?? data['type'];
+  if (route == '/inbox/avis' ||
+      route == '/academic/family-feedback' ||
+      type == 'family_feedback.opened' ||
+      type == 'family_feedback.reminder') {
+    final campaignId = data['campaignId'];
+    return NotificationDeepLink(
+      path: campaignId == null || campaignId.isEmpty
+          ? '/inbox/avis'
+          : '/inbox/avis/${Uri.encodeComponent(campaignId)}',
+      data: data,
+    );
+  }
+  if (route == '/evaluations/avis' ||
+      route == '/teaching/family-feedback' ||
+      type == 'family_feedback.published') {
+    return NotificationDeepLink(path: '/evaluations/avis', data: data);
+  }
   final explicitRoute = data['route'] ?? data['path'];
   if (explicitRoute != null && explicitRoute.isNotEmpty) {
     return NotificationDeepLink(path: explicitRoute, data: data);
@@ -154,15 +173,6 @@ NotificationDeepLink? parseNotificationDeepLink(RemoteMessage message) {
     'academic' => NotificationDeepLink(path: '/academic', data: data),
     final type when type != null && type.startsWith('student_photo') =>
       NotificationDeepLink(path: '/child-profile', data: data),
-    final type
-        when type != null &&
-            (type == 'family_feedback.opened' ||
-                type == 'family_feedback.reminder') =>
-      NotificationDeepLink(path: '/academic/family-feedback', data: data),
-    'family_feedback.published' => NotificationDeepLink(
-      path: '/teaching/family-feedback',
-      data: data,
-    ),
     _ => null,
   };
 }

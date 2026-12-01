@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'otp_delivery_state.dart';
 
 import '../../l10n/l10n_lookup.dart';
+import '../../config/api_base_url_config.dart';
+import '../../config/developer_settings_config.dart';
 import 'app_session_controller.dart';
 
 enum LoginMode {
@@ -25,7 +27,8 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
     required AppSessionController session,
     required String defaultEmail,
     this.startWithEnrollment = false,
-    this.invitationToken,
+    this.clearInvitation,
+    this.resumeInvitationAfterSignIn,
     required Future<void> Function() onSignInSuccess,
   }) : _authClient = authClient,
        _session = session,
@@ -34,7 +37,8 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
   }
 
   final bool startWithEnrollment;
-  final String? Function()? invitationToken;
+  final Future<void> Function()? clearInvitation;
+  final bool Function()? resumeInvitationAfterSignIn;
   final registrationEligible = LxVar(false);
   Timer? _proofExpiry;
   void _discardProof() {
@@ -181,6 +185,34 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
     mode(LoginMode.enterEmail);
   }
 
+  /// Switch the signed-out flow to a new API and request its terms and methods.
+  Future<bool> changeApiUrl(String? url) async {
+    if (DeveloperSettingsConfig.production ||
+        startWithEnrollment ||
+        isBusy.value) {
+      return false;
+    }
+    final changed = await runTask(() async {
+      if (!await ApiBaseUrlConfig.saveOverride(url)) return false;
+      _authClient.clearCredentials();
+      if (!_closed) {
+        showEmailEntry();
+        _completedUser = null;
+        recoveryCodes([]);
+        enrollmentSecret('');
+        registrationEligible(false);
+        terms(null);
+        delivery.refresh();
+        delivery.discoverMethods();
+        unawaited(loadTerms(locale: _termsLocale));
+      }
+      await clearInvitation?.call();
+      await _session.clearForApiUrlChange();
+      return true;
+    }, id: 'change-api-url');
+    return changed ?? false;
+  }
+
   Future<void> submit() async {
     if (isBusy.value) return;
     switch (mode.value) {
@@ -229,7 +261,7 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
         if (user != null) {
           recoveryCodes([]);
           _authClient.recoveryCodes = [];
-          await _completeSession(user);
+          await runTask(() => _completeSession(user), id: 'complete-session');
         }
     }
   }
@@ -241,8 +273,19 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
       errorMessage(systemL10n().invalidContact);
       return;
     }
-    if (identifier.kind == 'phone' && !delivery.phoneAvailable.value) {
-      errorMessage(systemL10n().phoneUnavailable);
+    if (identifier.kind == 'email' && !delivery.emailAvailable.value) {
+      errorMessage(systemL10n().messagingUnavailable);
+      return;
+    }
+    if (identifier.kind == 'phone' &&
+        (!delivery.phoneAvailable.value ||
+            delivery.phoneMethods.value.isNotEmpty &&
+                delivery.selectedMethod(identifier.value) == null)) {
+      errorMessage(
+        delivery.emailAvailable.value
+            ? systemL10n().phoneUnavailable
+            : systemL10n().messagingUnavailable,
+      );
       return;
     }
     if (!termsReady) {
@@ -256,7 +299,6 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
     await runTask(() async {
       final document = terms.value?.document;
       final result = await _authClient.sendOtp(
-        invitationToken: invitationToken?.call(),
         termsAcceptance: terms.value!.enforced && document != null
             ? AuthTermsAcceptance(
                 version: document.version,
@@ -265,7 +307,9 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
               )
             : null,
         value: identifier.value,
-        channel: identifier.kind,
+        channel: identifier.kind == 'phone'
+            ? delivery.selectedMethod(identifier.value) ?? 'phone'
+            : 'email',
         locale: systemL10n().localeName.startsWith('en') ? 'en' : 'fr',
       );
       delivery.refresh();
@@ -311,6 +355,8 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
         ? !delivery.retryable.value
         : action == 'sms'
         ? !delivery.canSms
+        : action == 'whatsapp'
+        ? !delivery.canWhatsApp
         : !delivery.canResend) {
       return;
     }
@@ -477,6 +523,7 @@ class LoginController extends LevitController with LevitReactiveTasksMixin {
   }
 
   Future<void> _completeSession(AuthUser signedInUser) async {
+    if (resumeInvitationAfterSignIn?.call() == true) return;
     final sessionError = await _session.completeSignIn(signedInUser);
     if (sessionError != null) {
       errorMessage(sessionError);

@@ -85,7 +85,7 @@ Future<void> initializeTeacherAuthenticatedContext(
       }
     }
   }
-  await outbox.refreshSummary();
+  outbox.refreshBadge();
 }
 
 void registerPrototypeDependencies(
@@ -163,6 +163,10 @@ void registerPrototypeDependencies(
                 )),
       permanent: true,
     );
+    scope.put<PendingInvitationStore>(
+      () => PendingInvitationStore(),
+      permanent: true,
+    );
     scope.put<AppSessionController>(
       () => AppSessionController(
         selectFirstProfile: true,
@@ -234,6 +238,7 @@ void registerPrototypeDependencies(
     );
     scope.lazyPut<LiveFamilyFeedbackController>(
       () => LiveFamilyFeedbackController(
+        teacherContext: scope.find<TeacherContextController>(),
         session: scope.find<AppSessionController>(),
         schoolClient: scope.find<SchoolClientFactory>(),
       ),
@@ -298,6 +303,9 @@ void registerPrototypeDependencies(
           sessionStorage: scope.find<SessionStorage>(),
           session: scope.find<AppSessionController>(),
           pushNotifications: scope.find<PushNotificationService>(),
+          beforeRestore: demo == null
+              ? scope.find<PendingInvitationStore>().hydrate
+              : null,
           initializeAuthenticatedContext: () =>
               initializeTeacherAuthenticatedContext(scope),
         ),
@@ -326,6 +334,11 @@ void registerPrototypeDependencies(
     () => createRouter(
       demo: demo != null,
       routerRefresh: scope.find<EdayaRouterRefresh>(),
+      pendingInvitation: live ? scope.find<PendingInvitationStore>() : null,
+      onInvitationAccepted: () => initializeTeacherAuthenticatedContext(
+        scope,
+        findEligibleSchool: false,
+      ),
       isAuthenticated: () {
         if (live) {
           return scope.find<AppSessionController>().isAuthenticated;

@@ -39,7 +39,7 @@ class _LiveLoginPage extends LScopedView<LoginController> {
       () => LoginController(
         authClient: scope.find<AuthClient>(),
         session: scope.find<AppSessionController>(),
-        invitationToken: () => scope.find<PendingInvitationStore>().token,
+        clearInvitation: scope.find<PendingInvitationStore>().clear,
         defaultEmail: defaultEmail,
         onSignInSuccess: onSignInSuccess,
       ),
@@ -48,7 +48,9 @@ class _LiveLoginPage extends LScopedView<LoginController> {
 
   @override
   Widget buildView(BuildContext context, LoginController controller) {
-    return _LoginChrome(child: PasswordlessLoginForm(controller: controller));
+    return _LoginChrome(
+      child: PasswordlessLoginForm(controller: controller, showApiSwitcher: true),
+    );
   }
 }
 
@@ -74,6 +76,7 @@ class _LoginChrome extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: buildLoginLanguageAppBar(context),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -134,7 +137,7 @@ class _MockLoginState extends State<_MockLogin> {
           TextFormField(
             initialValue: widget.defaultEmail,
             keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: 'E-mail', border: OutlineInputBorder()),
+            decoration: InputDecoration(labelText: context.tr.emailLabel, border: const OutlineInputBorder()),
           ),
           const SizedBox(height: PrototypeSpacing.xl),
           FilledButton(

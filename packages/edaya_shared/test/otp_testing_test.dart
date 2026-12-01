@@ -10,7 +10,7 @@ import 'package:http/testing.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'debug polling pulls a pending code once and only while visible',
+    'debug polling discovers availability and only an explicit action fills the code',
     () async {
       var pulls = 0;
       var discoveryAttempts = 0;
@@ -68,6 +68,9 @@ void main() {
       expect(pulls, 0);
       await state.poll();
       await state.poll();
+      expect(pulls, 0);
+      expect(input.text, isEmpty);
+      await state.reveal();
       expect(pulls, auth.testOtpEnabled ? 1 : 0);
       expect(input.text.isNotEmpty, auth.testOtpEnabled);
       expect(input.text == submittedValue, isTrue);

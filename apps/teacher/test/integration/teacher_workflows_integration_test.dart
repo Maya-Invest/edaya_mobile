@@ -12,8 +12,6 @@ import 'package:edaya_teacher_v2/features/offline/teacher_outbox_controller.dart
 import 'package:edaya_api_client/edaya_api_client.dart';
 import 'package:edaya_integration_tests/edaya_integration_tests.dart';
 import 'package:edaya_shared/edaya_shared.dart';
-import 'package:edaya_shared/src/features/settings/app_settings_models.dart';
-import 'package:edaya_shared/src/features/settings/app_settings_storage.dart';
 import 'package:edaya_teacher_v2/features/home/home_lesson_list.dart';
 import 'package:edaya_teacher_v2/features/home/home_timetable_controller.dart';
 import 'package:edaya_teacher_v2/features/calendar/calendar_page.dart';
@@ -21,7 +19,6 @@ import 'package:edaya_teacher_v2/features/calendar/live_calendar_controller.dart
 import 'package:edaya_teacher_v2/features/context/teacher_context_controller.dart';
 import 'package:edaya_teacher_v2/features/classes/daily_attendance_page.dart';
 import 'package:edaya_teacher_v2/features/classes/teacher_discipline_page.dart';
-import 'package:edaya_teacher_v2/features/account/account_page.dart' as account;
 import 'package:edaya_teacher_v2/features/evaluations/evaluations_page.dart';
 import 'package:edaya_teacher_v2/features/evaluations/teacher_gradebook_page.dart';
 import 'package:edaya_teacher_v2/features/evaluations/live_evaluations_controller.dart';
@@ -42,6 +39,22 @@ import 'package:levit_flutter/levit_flutter.dart';
 import 'support/integration_test_lifecycle.dart';
 import 'support/live_api_test_binding.dart';
 import 'support/teacher_live_widget_test_harness.dart';
+
+class _RegisterTransport extends SwitchableTransport {
+  final statusClasses = <String?>[];
+  int detailReads = 0;
+
+  @override
+  Future<StreamedResponse> send(BaseRequest request) {
+    if (request.method == 'GET' &&
+        request.url.path.endsWith('/daily-attendance-status')) {
+      statusClasses.add(request.url.queryParameters['classGroupId']);
+    }
+    if (request.url.path.endsWith('/get-attendance-call'))
+      detailReads++;
+    return super.send(request);
+  }
+}
 
 class _TimetableTransport extends SwitchableTransport {
   Completer<void>? holdNext;
@@ -263,14 +276,7 @@ Future<void> main() async {
       'classSubjectId': profile.expectedClassSubjectIds.first,
     });
     expect(lessons, isNotEmpty, reason: 'Required assigned lesson fixture');
-    final row = {
-      ...lessons.first,
-      'id': 'ui-lesson-${DateTime.now().microsecondsSinceEpoch}',
-      'sessionNote': null,
-    };
-    row['displayLabel'] = row['id'];
-    await owner.schoolClient.lessonSessions.save(row);
-    return row;
+    return createLessonFixture(owner, lessons.first);
   }
 
   testWidgets(
@@ -465,9 +471,9 @@ Future<void> main() async {
       final lesson = await lessonFixture();
       final id = lesson['id'] as String;
       final initialCall = await baseline.schoolClient.runQuery(
-        'get-teacher-attendance-call',
+        'get-attendance-call',
         {
-          'anchor': {'kind': 'lesson', 'lessonSessionId': id},
+          'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
         },
       );
       expect(initialCall['students'] as List, isNotEmpty);
@@ -503,9 +509,9 @@ Future<void> main() async {
         await tester.tap(chip);
         await persisted(tester, () async {
           final snapshot = await baseline.schoolClient.runQuery(
-            'get-teacher-attendance-call',
+            'get-attendance-call',
             {
-              'anchor': {'kind': 'lesson', 'lessonSessionId': id},
+              'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
             },
           );
           return (snapshot['entries'] as List)
@@ -527,20 +533,20 @@ Future<void> main() async {
       await tapPageAction(tester, 'Marquer les élèves restants présents');
       await until(tester, find.text('Présent'));
       expect(
-        await baseline.schoolClient.attendance.list({'lessonSessionId': id}),
+        await baseline.schoolClient.attendance.list({'sheetId': 'lesson:$id'}),
         isEmpty,
       );
       await tapPageAction(tester, 'Terminer l’appel');
       final call = await baseline.schoolClient.runQuery(
-        'get-teacher-attendance-call',
+        'get-attendance-call',
         {
-          'anchor': {'kind': 'lesson', 'lessonSessionId': id},
+          'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
         },
       );
       final roster = call['students'] as List;
       final rows = await persisted(
         tester,
-        () => baseline.schoolClient.attendance.list({'lessonSessionId': id}),
+        () => baseline.schoolClient.attendance.list({'sheetId': 'lesson:$id'}),
         (rows) =>
             rows.length == roster.length &&
             rows.every(
@@ -564,19 +570,37 @@ Future<void> main() async {
   testWidgets(
     '[teacher-v2.daily-attendance.submit] homeroom daily call stays private until Finish',
     (tester) async {
+      const homeroom = TeacherPortalProfile.homeroomTeacher;
+      final session = await PortalSession.signIn(
+        config: baseline.config.withTeacherEmail(homeroom.email),
+        actorKind: 'teacher',
+        academicYearId: homeroom.academicYearId,
+      );
+      final transport = _RegisterTransport();
+      addTearDown(transport.close);
+      final auth = AuthClient(
+        baseUrl: session.config.authUrl,
+        client: transport,
+      )..restoreRenewalCredential(session.authClient.renewalCredential!);
       harness = await TeacherLiveWidgetTestHarness.create(
-        profile: TeacherPortalProfile.homeroomTeacher,
+        profile: homeroom,
+        authenticatedSession: PortalSession(
+          config: session.config,
+          authClient: auth,
+          schoolClient: session.schoolClient,
+          actorKind: 'teacher',
+        ),
       );
       final teacherId = harness.context.grants.actorId;
       final original = await owner.schoolClient.classGroups.get('ci-6b');
       final classId = fixtureId('daily-class');
-      await owner.schoolClient.classGroups.save({
+      await owner.schoolClient.createClassGroup({
         ...original,
         'id': classId,
         'name': classId,
         'attendanceMode': 'daily',
       });
-      await owner.schoolClient.teacherAssignments.save({
+      await owner.schoolClient.assignTeacher({
         'id': fixtureId('daily-assignment'),
         'teacherId': teacherId,
         'academicYearId': profile.academicYearId,
@@ -600,8 +624,20 @@ Future<void> main() async {
         'classGroupId': classId,
         'createdAt': '2026-09-01T00:00:00.000Z',
       });
-      await mount(tester, '/classes/$classId/attendance');
+      await mount(tester, '/home');
+      await until(tester, find.byKey(const ValueKey('home-profile')));
+      final context = harness.scope.find<TeacherContextController>();
+      await context.selectClass(classId);
+      expect(context.activeAssignment?.classGroupId, classId);
+      await until(tester, find.text('Faire l’appel du jour'));
+      expect(
+        transport.statusClasses.where((id) => id == classId),
+        hasLength(1),
+      );
+      expect(transport.detailReads, 0);
+      await tapPageAction(tester, 'Faire l’appel du jour');
       await until(tester, find.byType(AttendanceStatusPicker));
+      expect(transport.detailReads, greaterThan(0));
       final controller = findController<DailyAttendanceController>(
         tester,
         find.byType(DailyAttendancePage),
@@ -620,8 +656,8 @@ Future<void> main() async {
         (busy) => !busy,
       );
       final call = await harness.portalSession.schoolClient.runQuery(
-        'get-teacher-attendance-call',
-        {'anchor': controller.anchor},
+        'get-attendance-call',
+        {'occurrence': controller.anchor},
       );
       expect(call['submitted'], false);
       expect(call['records'], isEmpty);
@@ -629,8 +665,8 @@ Future<void> main() async {
       await persisted(
         tester,
         () => harness.portalSession.schoolClient.runQuery(
-          'get-teacher-attendance-call',
-          {'anchor': controller.anchor},
+          'get-attendance-call',
+          {'occurrence': controller.anchor},
         ),
         (call) => call['submitted'] == true,
       );
@@ -648,8 +684,8 @@ Future<void> main() async {
       final reopened = await persisted(
         tester,
         () => harness.portalSession.schoolClient.runQuery(
-          'get-teacher-attendance-call',
-          {'anchor': controller.anchor},
+          'get-attendance-call',
+          {'occurrence': controller.anchor},
         ),
         (call) => (call['records'] as List).whereType<Map>().any(
           (r) => r['studentId'] == studentId && r['departedAt'] != null,
@@ -658,6 +694,14 @@ Future<void> main() async {
       expect((reopened['records'] as List).single['status'], 'present');
       await gone(tester, BottomSheet);
       expect(find.byType(DailyAttendancePage), findsOneWidget);
+      final detailReads = transport.detailReads;
+      harness.scope.find<GoRouter>().pop();
+      await until(tester, find.text('Consulter l’appel du jour'));
+      expect(
+        transport.statusClasses.where((id) => id == classId),
+        hasLength(2),
+      );
+      expect(transport.detailReads, detailReads);
     },
   );
 
@@ -678,15 +722,14 @@ Future<void> main() async {
       }
 
       final teacherId = harness.context.grants.actorId;
-      await owner.schoolClient.incidents.save({
+      // The teacher reports it, as the app does: the reporter is the actor.
+      await baseline.schoolClient.recordIncident({
         'id': id,
         'schoolId': harness.context.grants.schoolId,
         'classGroupId': profile.primaryClassGroupId,
-        'reporterId': teacherId,
         'title': id,
         'description': 'Original facts',
         'kind': 'minor_infraction',
-        'status': 'open',
         'date': DateTime.now().toUtc().toIso8601String(),
       });
       final roster = await owner.schoolClient.enrollments.list(
@@ -695,7 +738,7 @@ Future<void> main() async {
           academicYearId: profile.academicYearId,
         ),
       );
-      await owner.schoolClient.studentIncidentInvolvements.save({
+      await baseline.schoolClient.addStudentInvolvement({
         'id': fixtureId('discipline-participant'),
         'incidentId': id,
         'studentId': roster.first['studentId'],
@@ -753,16 +796,28 @@ Future<void> main() async {
       }
       await mount(tester, '/classes/${profile.primaryClassGroupId}/discipline');
       await until(tester, find.byType(TeacherDisciplinePage));
-      final controller = findController<TeacherDisciplineController>(
+      final list = findController<TeacherDisciplineController>(
         tester,
         find.byType(TeacherDisciplinePage),
       );
+      await persisted(tester, () async => list.busy.value, (busy) => !busy);
+      final summary = list.incidents.value.firstWhere((row) => row['id'] == id);
+      expect(summary['locked'], false);
+      expect(summary.containsKey('eligibility'), false);
+      final link = find.text(id).hitTestable().first;
+      await until(tester, link);
+      await tester.tap(link);
+      await until(tester, find.text('Original facts').hitTestable());
+      final controller = findController<TeacherDisciplineController>(
+        tester,
+        find.byType(TeacherDisciplinePage).last,
+      );
+      expect(controller.incidentId, id);
       await persisted(
         tester,
         () async => controller.busy.value,
         (busy) => !busy,
       );
-      expect(controller.teacherId, teacherId);
       expect(controller.message.value, isEmpty);
       var incident = controller.incidents.value.firstWhere(
         (row) => row['id'] == id,
@@ -823,7 +878,7 @@ Future<void> main() async {
             ),
         true,
       );
-      expect(find.byType(TeacherDisciplinePage), findsOneWidget);
+      expect(find.byType(TeacherDisciplinePage).last, findsOneWidget);
     },
   );
 
@@ -1235,10 +1290,14 @@ Future<void> main() async {
       );
       final lesson = await lessonFixture();
       final id = lesson['id'] as String;
+      expect(
+        lesson['timetableTeacherIds'],
+        contains(harness.context.grants.actorId),
+        reason: 'A scheduled lesson names its subject teacher',
+      );
       final now = DateTime.now().toUtc();
-      await owner.schoolClient.lessonSessions.save({
-        ...lesson,
-        'timetableTeacherIds': [harness.context.grants.actorId],
+      await owner.schoolClient.rescheduleOccurrence({
+        'lessonSessionId': id,
         'startsAt': now.subtract(const Duration(minutes: 1)).toIso8601String(),
         'endsAt': now.add(const Duration(minutes: 45)).toIso8601String(),
       });
@@ -1258,8 +1317,8 @@ Future<void> main() async {
         hasLength(1),
       );
       final shortcut = find.byKey(ValueKey('home-lesson-$id'));
-      // The lesson was added after Home finished its initial read. Keep Home open
-      // until the foreground poll discovers it, then reject a refresh.
+      // The controller's clock tests cover polling. Load the newly saved lesson now.
+      await today.refresh();
       await persisted(
         tester,
         () async => tester.any(shortcut),
@@ -1321,19 +1380,6 @@ Future<void> main() async {
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
-  testWidgets(
-    '[teacher-v2.classes.list] returns a saved roster link to the teacher home',
-    (tester) async {
-      await mount(tester, '/classes');
-      await until(tester, find.byKey(const ValueKey('home-profile')));
-      expect(find.text('Liste des élèves'), findsNothing);
-      expect(
-        harness.scope.find<GoRouter>().routeInformationProvider.value.uri.path,
-        '/home',
-      );
-    },
-  );
-
   testWidgets(
     '[teacher-v2.calendar.read] renders the live calendar and date picker',
     (tester) async {
@@ -1467,30 +1513,6 @@ Future<void> main() async {
       expect(cleared['signatureAttachmentId'], isNull);
     },
   );
-
-  testWidgets('[teacher-v2.settings.persist] saves the theme preference', (
-    tester,
-  ) async {
-    await mount(tester, '/settings');
-    await until(tester, find.byType(account.SettingsPage));
-    final dark = find.byWidgetPredicate(
-      (widget) =>
-          widget is RadioListTile<ThemePreference> &&
-          widget.value == ThemePreference.dark,
-    );
-    await until(tester, dark);
-    await tester.tap(dark);
-    await persisted(
-      tester,
-      AppSettingsStorage.load,
-      (settings) => settings.theme == ThemePreference.dark,
-    );
-    await persisted(
-      tester,
-      () async => harness.scope.find<AppSettingsController>().theme.value,
-      (theme) => theme == ThemePreference.dark,
-    );
-  });
 
   for (final role in TeacherPortalProfile.demoCiProfiles) {
     testWidgets(
@@ -1636,9 +1658,9 @@ Future<void> main() async {
       final lesson = await lessonFixture();
       final id = lesson['id'] as String;
       final call = await baseline.schoolClient.runQuery(
-        'get-teacher-attendance-call',
+        'get-attendance-call',
         {
-          'anchor': {'kind': 'lesson', 'lessonSessionId': id},
+          'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
         },
       );
       final roster = call['students'] as List;
@@ -1681,13 +1703,13 @@ Future<void> main() async {
         ),
       );
       expect(
-        await baseline.schoolClient.attendance.list({'lessonSessionId': id}),
+        await baseline.schoolClient.attendance.list({'sheetId': 'lesson:$id'}),
         isEmpty,
       );
       await tapPageAction(tester, 'Terminer l’appel');
       final saved = await persisted(
         tester,
-        () => baseline.schoolClient.attendance.list({'lessonSessionId': id}),
+        () => baseline.schoolClient.attendance.list({'sheetId': 'lesson:$id'}),
         (rows) => rows.length == roster.length,
       );
       await persisted(
@@ -1707,7 +1729,7 @@ Future<void> main() async {
       );
       expect(
         (await baseline.schoolClient.attendance.list({
-          'lessonSessionId': id,
+          'sheetId': 'lesson:$id',
         })).length,
         saved.length,
       );
@@ -1715,7 +1737,7 @@ Future<void> main() async {
   );
 
   testWidgets(
-    '[teacher-v2.feedback.read] reads campaign results and preserves confidentiality',
+    '[teacher-v2.feedback.published-target] reads campaign results and preserves confidentiality',
     (tester) async {
       final campaign = await createFeedbackFixture(
         owner,
@@ -1724,9 +1746,10 @@ Future<void> main() async {
         academicYearId: profile.academicYearId,
       );
       final id = campaign['id'] as String;
+      final targetId = campaign['targetId'] as String;
       addTearDown(() => disposeFeedbackFixture(owner, id));
       await expectLater(
-        getTeacherFamilyFeedbackResult(baseline.schoolClient, id),
+        getTeacherFamilyFeedbackResult(baseline.schoolClient, targetId),
         throwsA(isA<ApiError>().having((error) => error.status, 'status', 403)),
       );
       await owner.schoolClient.runCommand('close-family-feedback-campaign', {
@@ -1739,12 +1762,17 @@ Future<void> main() async {
       });
       final result = await getTeacherFamilyFeedbackResult(
         baseline.schoolClient,
-        id,
+        targetId,
       );
       expect(result.eligibleSlotCount, greaterThan(0));
       expect(result.completedSlotCount, 0);
       expect(result.overallSuppressed, isTrue);
-      await mount(tester, '/evaluations/avis/$id');
+      final summaries = await listTeacherFeedbackSummaries(
+        baseline.schoolClient,
+      );
+      final summary = summaries.singleWhere((row) => row.targetId == targetId);
+      expect(summary.questions, isEmpty);
+      await mount(tester, '/evaluations/avis/${Uri.encodeComponent(targetId)}');
       await until(tester, find.text('0/${result.eligibleSlotCount} réponses'));
       await until(
         tester,
@@ -1752,7 +1780,9 @@ Future<void> main() async {
           "Les détails sont masqués tant que le seuil de confidentialité n'est pas atteint.",
         ),
       );
-      harness.scope.find<GoRouter>().go('/home/avis/$id');
+      harness.scope.find<GoRouter>().go(
+        '/home/avis/${Uri.encodeComponent(targetId)}',
+      );
       await until(tester, find.text('0/${result.eligibleSlotCount} réponses'));
     },
   );

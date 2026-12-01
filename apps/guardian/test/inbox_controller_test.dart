@@ -19,6 +19,10 @@ class _Session implements AppSessionController {
   @override
   final grants = LxVar<api.EffectiveGrantsResponse?>(profile('guardian-a'));
   @override
+  String? get schoolIdHeader => grants.value?.schoolId;
+  @override
+  String? get actorIdHeader => grants.value?.actorId;
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -43,6 +47,11 @@ class _Transport implements api.Transport {
     String path, {
     api.TransportRequestOptions? options,
   }) async {
+    if (path.contains('/core/guardian/feedback/campaigns'))
+      return {'items': <Map<String, dynamic>>[]} as T;
+    if (method == 'GET') throw api.ApiError(404, 'Legacy fixture');
+    if (path.endsWith('/list-guardian-family-feedback-campaigns'))
+      return <Map<String, dynamic>>[] as T;
     if (path.endsWith('/list-conversations')) {
       return <String, dynamic>{
             'items': [],

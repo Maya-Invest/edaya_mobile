@@ -105,6 +105,10 @@ class LiveSessionController extends LevitController
   final logbookMessage = LxVar('');
   final pendingOutboxCount = LxVar(0);
   final attendanceSubmitted = LxVar(false);
+
+  /// The class takes attendance once a day: its lessons have no register of
+  /// their own. A lesson register taken before a change of mode stays readable.
+  final dailyAttendanceClass = LxVar(false);
   final logbookValidated = LxVar(false);
   int _attendanceVersion = 0;
   int _logbookVersion = 0;
@@ -129,6 +133,7 @@ class LiveSessionController extends LevitController
     autoDispose(logbookMessage);
     autoDispose(pendingOutboxCount);
     autoDispose(attendanceSubmitted);
+    autoDispose(dailyAttendanceClass);
     autoDispose(draftWrites.writing);
     replay?.registers[draftWrites] = (
       id: () => 'attendance-call-$sessionId',
@@ -182,6 +187,10 @@ class LiveSessionController extends LevitController
     }
     return context.taughtClassSubjectIds.value.contains(subjectId);
   }
+
+  /// A daily-attendance class cannot open a new lesson register.
+  bool get takesDailyAttendanceOnly =>
+      dailyAttendanceClass.value && !attendanceSubmitted.value;
 
   bool get supportsLogbook => session.value?.kind == 'lesson';
 
@@ -268,11 +277,17 @@ class LiveSessionController extends LevitController
     List<Map<String, dynamic>> studentRows;
     List<Map<String, dynamic>> attendanceRows;
     if (supportsAttendanceRecording) {
-      final call = await client.runQuery('get-teacher-attendance-call', {
-        'anchor': {'kind': 'lesson', 'lessonSessionId': current.id},
+      final call = await client.runQuery(AttendanceCallCommands.getCall, {
+        'occurrence': lessonAttendanceOccurrence(current.id),
       });
       _attendanceVersion = (call['version'] as num).toInt();
       attendanceSubmitted(call['submitted'] as bool);
+      try {
+        final group = await client.classGroups.get(current.classGroupId);
+        dailyAttendanceClass(group['attendanceMode'] == 'daily');
+      } on Object {
+        // Without the class, the server still refuses a call in the wrong mode.
+      }
       studentRows = (call['students'] as List)
           .map((row) => Map<String, dynamic>.from(row as Map))
           .toList();
@@ -540,6 +555,10 @@ class LiveSessionController extends LevitController
       saveMessage(systemL10n().attendanceRecordingLessonOnly);
       return false;
     }
+    if (takesDailyAttendanceOnly) {
+      saveMessage(systemL10n().attendanceDailyClassOnly);
+      return false;
+    }
     saveMessage('');
     if (attendanceSubmitted.value) {
       saveMessage(systemL10n().attendanceCorrectionHint);
@@ -550,7 +569,7 @@ class LiveSessionController extends LevitController
     final body = <String, dynamic>{
       'requestId': newSchoolRequestId(),
       'expectedVersion': _attendanceVersion,
-      'anchor': {'kind': 'lesson', 'lessonSessionId': current.id},
+      'occurrence': lessonAttendanceOccurrence(current.id),
       'entries': [
         for (final student in students.value)
           if (student.status != null)
@@ -563,7 +582,7 @@ class LiveSessionController extends LevitController
       ],
     };
     final result = await _workflowCommand(
-      'save-teacher-attendance-draft',
+      AttendanceCallCommands.saveDraft,
       body,
       TeacherOutboxKind.attendance,
       'attendance-call-${current.id}',
@@ -607,6 +626,10 @@ class LiveSessionController extends LevitController
   Future<void> completeAttendance() async {
     await draftWrites.settled;
     if (attendanceSubmitted.value) return;
+    if (takesDailyAttendanceOnly) {
+      saveMessage(systemL10n().attendanceDailyClassOnly);
+      return;
+    }
     if (!attendanceComplete) {
       saveMessage(systemL10n().attendanceIncomplete);
       return;
@@ -623,8 +646,8 @@ class LiveSessionController extends LevitController
     }
     try {
       final client = _schoolClient();
-      final call = await client.runQuery('get-teacher-attendance-call', {
-        'anchor': {'kind': 'lesson', 'lessonSessionId': sessionId},
+      final call = await client.runQuery(AttendanceCallCommands.getCall, {
+        'occurrence': lessonAttendanceOccurrence(sessionId),
       });
       if (call['submitted'] == true) {
         attendanceSubmitted(true);
@@ -635,10 +658,10 @@ class LiveSessionController extends LevitController
         saveMessage(systemL10n().rollRegisterChanged);
         return;
       }
-      final result = await client.runCommand('submit-teacher-attendance', {
+      final result = await client.runCommand(AttendanceCallCommands.submit, {
         'requestId': newSchoolRequestId(),
         'expectedVersion': call['version'],
-        'anchor': {'kind': 'lesson', 'lessonSessionId': sessionId},
+        'occurrence': lessonAttendanceOccurrence(sessionId),
         'entries': [],
       });
       _attendanceVersion = (result['version'] as num).toInt();
@@ -713,8 +736,8 @@ class LiveSessionController extends LevitController
         .firstOrNull;
     final result = await _workflowCommand(
       departure
-          ? 'record-teacher-attendance-departure'
-          : 'record-teacher-attendance-arrival',
+          ? AttendanceCallCommands.departure
+          : AttendanceCallCommands.arrival,
       (queued?.payload['body'] as Map?)?.cast<String, dynamic>() ??
           {
             'requestId': newSchoolRequestId(),
@@ -996,7 +1019,8 @@ class LiveSessionController extends LevitController
     final client = _schoolClient();
     for (final entry in pending) {
       final body = entry.payload['body'] as Map?;
-      final anchor = body?['anchor'] as Map?;
+      // Bodies queued before the shared commands call it `anchor`.
+      final anchor = (body?['occurrence'] ?? body?['anchor']) as Map?;
       final proposal = body?['proposal'] as Map?;
       final lessonSessionId =
           anchor?['lessonSessionId'] as String? ??

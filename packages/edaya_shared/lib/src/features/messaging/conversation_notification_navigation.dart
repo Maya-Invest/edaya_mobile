@@ -19,7 +19,13 @@ class ConversationNotificationNavigation {
   }) {
     final data = notificationMessageData(message);
     final id = data['conversationId'];
-    if (id == null || id.isEmpty) return false;
+    final path = parseNotificationDeepLink(message)?.path;
+    final feedback =
+        path != null &&
+        (kind == 'teacher' && path == '/evaluations/avis' ||
+            kind == 'guardian' &&
+                (path == '/inbox/avis' || path.startsWith('/inbox/avis/')));
+    if ((id == null || id.isEmpty) && !feedback) return false;
     clear();
     _pending = data;
     _subject = session.user.value?.id;
@@ -36,20 +42,20 @@ class ConversationNotificationNavigation {
         return;
       }
       final schoolId = data['schoolId'];
-      if (schoolId == null || schoolId.isEmpty) {
+      if (!feedback && (schoolId == null || schoolId.isEmpty)) {
         clear();
         return;
       }
       _opening = true;
       try {
         final grants = session.grants.value;
-        if (grants?.schoolId != schoolId ||
+        if ((schoolId != null && grants?.schoolId != schoolId) ||
             grants?.kind != kind ||
             (data['recipientId'] != null &&
                 grants?.actorId != data['recipientId'])) {
           final profiles = session.availableProfiles.value.where(
             (p) =>
-                p.schoolId == schoolId &&
+                (schoolId == null || p.schoolId == schoolId) &&
                 p.kind == kind &&
                 (data['recipientId'] == null ||
                     p.actorId == data['recipientId']),
@@ -64,14 +70,16 @@ class ConversationNotificationNavigation {
         }
         final current = session.grants.value;
         if (generation != _generation ||
-            current?.schoolId != schoolId ||
+            (schoolId != null && current?.schoolId != schoolId) ||
             current?.kind != kind ||
             (data['recipientId'] != null &&
                 current?.actorId != data['recipientId'])) {
           return;
         }
         _pending = null;
-        onReady('/inbox/conversation/${Uri.encodeComponent(id)}');
+        onReady(
+          feedback ? path : '/inbox/conversation/${Uri.encodeComponent(id!)}',
+        );
         clear();
       } catch (_) {
         // Keep the destination pending for a later successful profile refresh.

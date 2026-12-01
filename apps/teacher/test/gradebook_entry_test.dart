@@ -121,6 +121,72 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
   test(
+    'review keeps retired marks until explicit replacement, even across an unrelated save',
+    () async {
+      final store = InMemoryTeacherOutboxStore(), client = _Client();
+      client.results.add({
+        'id': 'r1',
+        'studentId': 'one',
+        'score': 13,
+        'designation': 'scored',
+      });
+      await store.enqueue(
+        buildTeacherOutboxEntry(
+          id: 'legacy',
+          idempotencyKey: 'legacy',
+          kind: TeacherOutboxKind.mark,
+          payload: {
+            'assessmentId': 'a',
+            'results': [
+              {
+                'id': 'r1',
+                'studentId': 'one',
+                'mentionId': 'B',
+                'designation': 'scored',
+              },
+              {'id': 'r2', 'studentId': 'two', 'score': 8, 'mentionId': null},
+            ],
+          },
+        ).copyWith(state: TeacherOutboxState.rejected),
+      );
+      final c = await _make(client, store);
+      await c.reviewSaveFailure();
+      expect(c.recoveryPrompt('one'), isNotNull);
+      expect(c.draftFor(c.students.value.first).score, 13);
+      expect(c.edits.value.containsKey('one'), false);
+      expect(c.edits.value['two']!.score, 8);
+      c.editMark('two', const MarkDraft(text: '10'));
+      expect(await c.saveDraft(), true);
+      expect(
+        (client.writes.single['results'] as List).single['studentId'],
+        'two',
+      );
+      expect(
+        client.results.firstWhere((r) => r['studentId'] == 'one')['score'],
+        13,
+      );
+      final residual = (await store.findEntry('legacy'))!;
+      expect(residual.state, TeacherOutboxState.rejected);
+      expect(teacherMarkOutboxRows(residual).single['mentionId'], 'B');
+      await c.load();
+      c.editMark('one', const MarkDraft());
+      expect(await c.saveDraft(), false);
+      expect(await store.findEntry('legacy'), isNotNull);
+      c.editMark('one', const MarkDraft(text: '0'));
+      expect(await c.saveDraft(), true);
+      expect(await store.findEntry('legacy'), isNull);
+      expect(
+        client.results.firstWhere((r) => r['studentId'] == 'one')['score'],
+        0,
+      );
+      expect(
+        (client.writes.last['results'] as List).single.containsKey('mentionId'),
+        false,
+      );
+    },
+  );
+
+  test(
     'local entries make no writes; Save batches incomplete drafts and clears previously saved marks',
     () async {
       final client = _Client();
@@ -237,7 +303,7 @@ void main() {
     },
   );
   test(
-    'mention drafts preserve IDs and reject numeric values for a mention policy',
+    'numeric drafts reject invalid text and preserve zero and the policy revision',
     () async {
       final client = _Client();
       final c = await _make(client, InMemoryTeacherOutboxStore());
@@ -263,17 +329,16 @@ void main() {
           },
         }),
       );
-      c.editMark('one', const MarkDraft(text: '12'));
+      c.editMark('one', const MarkDraft(text: 'invalid'));
       expect(await c.saveDraft(), isFalse);
-      c.editMark(
-        'one',
-        const MarkDraft(mentionId: 'good', designation: 'scored'),
-      );
+      c.editMark('one', const MarkDraft(text: '0', designation: 'scored'));
       expect(await c.saveDraft(), isTrue);
       expect(client.writes.single['expectedGradingRevision'], 2);
       expect(
-        (client.writes.single['results'] as List).single['mentionId'],
-        'good',
+        (client.writes.single['results'] as List).single.containsKey(
+          'mentionId',
+        ),
+        false,
       );
     },
   );

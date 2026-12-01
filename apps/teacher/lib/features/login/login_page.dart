@@ -94,11 +94,23 @@ class _LiveLoginPage extends LScopedView<LoginController> {
 
   @override
   LoginController onConfigScope(LevitScope scope) {
+    final pending = scope.find<PendingInvitationStore>();
     return scope.put(
       () => LoginController(
         authClient: scope.find<AuthClient>(),
         session: scope.find<AppSessionController>(),
         defaultEmail: ApiConfig.devTeacherEmail,
+        clearInvitation: pending.clear,
+        resumeInvitationAfterSignIn: () {
+          if (!pending.resumeAfterLogin ||
+              pending.review == null ||
+              pending.routePath == null) {
+            return false;
+          }
+          pending.review!['action'] = 'accept';
+          scope.find<GoRouter>().go(pending.routePath!);
+          return true;
+        },
         onSignInSuccess: () => initializeTeacherAuthenticatedContext(scope),
       ),
     );
@@ -109,7 +121,10 @@ class _LiveLoginPage extends LScopedView<LoginController> {
     return _LoginChrome(
       child: PasswordlessLoginForm(
         controller: controller,
-        teacherQuickLogin: true,
+        teacherQuickLogin: !context.levit
+            .find<PendingInvitationStore>()
+            .resumeAfterLogin,
+        showApiSwitcher: true,
       ),
     );
   }
@@ -124,15 +139,7 @@ class _LoginChrome extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        toolbarHeight: MediaQuery.textScalerOf(context).scale(16) + 40,
-        actionsPadding: const EdgeInsets.symmetric(
-          horizontal: PrototypeSpacing.md,
-        ),
-        actions: const [_LoginLanguagePicker()],
-      ),
+      appBar: buildLoginLanguageAppBar(context),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -157,90 +164,6 @@ class _LoginChrome extends StatelessWidget {
                   const DemoButton(),
                 ],
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LoginLanguagePicker extends StatelessWidget {
-  const _LoginLanguagePicker();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final current = Localizations.localeOf(context).languageCode;
-    return MenuAnchor(
-      style: MenuStyle(
-        alignment: AlignmentDirectional.bottomStart,
-        minimumSize: const WidgetStatePropertyAll(Size(176, 0)),
-        backgroundColor: WidgetStatePropertyAll(colors.surface),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(PrototypeRadii.md),
-            side: BorderSide(color: colors.outlineVariant),
-          ),
-        ),
-      ),
-      alignmentOffset: const Offset(0, 4),
-      menuChildren: [
-        for (final (option, flag, label) in const [
-          (LanguagePreference.en, '🇬🇧', 'English'),
-          (LanguagePreference.fr, '🇫🇷', 'Français'),
-        ])
-          MenuItemButton(
-            key: ValueKey('login-language-${option.name}'),
-            onPressed: () =>
-                context.levit.find<AppSettingsController>().setLanguage(option),
-            leadingIcon: ExcludeSemantics(child: Text(flag)),
-            trailingIcon: option.name == current
-                ? Icon(Icons.check, size: 18, color: colors.primary)
-                : null,
-            style: ButtonStyle(
-              minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
-              backgroundColor: option.name == current
-                  ? WidgetStatePropertyAll(
-                      colors.primary.withValues(alpha: 0.05),
-                    )
-                  : null,
-            ),
-            child: Semantics(
-              selected: option.name == current,
-              child: Text(label),
-            ),
-          ),
-      ],
-      builder: (context, controller, _) => Semantics(
-        expanded: controller.isOpen,
-        child: TextButton(
-          key: const ValueKey('login-language'),
-          onPressed: controller.isOpen ? controller.close : controller.open,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(0, 48),
-            foregroundColor: colors.onSurface,
-            backgroundColor: colors.surface,
-            side: BorderSide(color: colors.outlineVariant),
-            shape: const StadiumBorder(),
-            padding: const EdgeInsets.symmetric(
-              horizontal: PrototypeSpacing.sm,
-            ),
-          ),
-          child: Tooltip(
-            message: context.tr.settingsLanguage,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.translate, size: 16, color: colors.onSurfaceVariant),
-                const SizedBox(width: 6),
-                Text(current.toUpperCase()),
-                const SizedBox(width: 6),
-                Icon(
-                  controller.isOpen ? Icons.expand_less : Icons.expand_more,
-                  size: 16,
-                ),
-              ],
             ),
           ),
         ),

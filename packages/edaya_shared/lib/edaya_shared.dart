@@ -22,6 +22,7 @@ export 'src/app/edaya_typography.dart';
 export 'src/app/theme.dart';
 export 'src/academic/logbook_note.dart';
 export 'src/academic/normalized_average.dart';
+export 'src/api/attendance_call.dart';
 export 'src/api/attendance_data.dart';
 export 'src/api/document_issuance.dart';
 export 'src/api/evaluation_data.dart';
@@ -47,6 +48,7 @@ export 'src/features/auth/app_session_controller.dart';
 export 'src/features/auth/profile_picker_page.dart';
 export 'src/features/auth/auth_session_storage.dart';
 export 'src/features/auth/login_controller.dart';
+export 'src/features/auth/login_language_app_bar.dart';
 export 'src/features/auth/login_page.dart';
 export 'src/features/auth/passwordless_login_form.dart';
 export 'src/features/invite/invitation_deep_link.dart';
@@ -82,6 +84,7 @@ export 'src/features/messaging/conversation_widgets.dart';
 export 'src/features/messaging/conversation_controller.dart';
 export 'src/features/messaging/conversation_notification_navigation.dart';
 export 'src/features/messaging/messaging_events.dart';
+export 'src/features/messaging/recipient_inbox_controller.dart';
 
 export 'src/ui/calendar_week_strip.dart';
 
@@ -93,3 +96,5 @@ export 'src/features/auth/account_security_page.dart';
 export 'src/ui/feature_actions.dart';
 export 'src/academic/grade_presentation.dart';
 export 'src/demo/demo_grading.dart' show demoGrade;
+
+export 'src/features/invite/invitation_page.dart';

@@ -221,7 +221,11 @@ class ReportCardRosterPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (prototypeIsLive(context)) {
-      return _LiveReportCardRosterPage(classId: classId, periodId: periodId);
+      return _LiveReportCardRosterPage(
+        key: ValueKey((classId, periodId)),
+        classId: classId,
+        periodId: periodId,
+      );
     }
     return _MockReportCardRosterPage(classId: classId, periodId: periodId);
   }
@@ -300,6 +304,7 @@ class ReportCardCommentPage extends StatelessWidget {
   Widget build(BuildContext context) {
     if (prototypeIsLive(context)) {
       return _LiveReportCardCommentPage(
+        key: ValueKey((classId, periodId, rosterId, subjectId)),
         classId: classId,
         periodId: periodId,
         studentId: rosterId,
@@ -510,7 +515,7 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
             padding: const EdgeInsets.all(PrototypeSpacing.md),
             children: [
               Text(
-                '${evaluation.classLabel} · ${evaluation.subjectLabel} · ${controller.mentionFirst ? context.tr.gradingMention : 'max ${formatGradeNumber(evaluation.maxScore)}'}',
+                '${evaluation.classLabel} · ${evaluation.subjectLabel} · max ${formatGradeNumber(evaluation.maxScore)}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               Text(
@@ -521,8 +526,7 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
               if (controller.marksStatus.value == 'submitted')
                 MarksCorrectionsPanel(controller: controller),
               if (controller.marksStatus.value == 'draft') ...[
-                if (!controller.mentionFirst)
-                  Text(context.tr.confirmEachMarkWithEnterOrNext),
+                Text(context.tr.confirmEachMarkWithEnterOrNext),
                 FilledButton(
                   onPressed:
                       !controller.writing.value &&
@@ -531,7 +535,6 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
                           controller.students.value.every(
                             (r) =>
                                 r.score != null ||
-                                r.mentionId != null ||
                                 ['absent', 'exempt'].contains(r.designation),
                           )
                       ? controller.submitMarks
@@ -551,12 +554,11 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
                 Wrap(
                   spacing: PrototypeSpacing.sm,
                   children: [
-                    if (!controller.mentionFirst)
-                      OutlinedButton(
-                        onPressed: () =>
-                            controller.fillUngraded(evaluation.maxScore),
-                        child: Text(context.tr.fillWithMaximumScore),
-                      ),
+                    OutlinedButton(
+                      onPressed: () =>
+                          controller.fillUngraded(evaluation.maxScore),
+                      child: Text(context.tr.fillWithMaximumScore),
+                    ),
                     OutlinedButton(
                       onPressed: controller.clearUnlocked,
                       child: Text(context.tr.teacherSignatureClear),
@@ -586,7 +588,6 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
                                       : mark.fullName,
                                 ),
                                 if (mark.score == null &&
-                                    mark.mentionId == null &&
                                     ![
                                       'absent',
                                       'exempt',
@@ -631,89 +632,39 @@ class _LiveMarksEntryPage extends LScopedView<LiveMarksController> {
                               ),
                             ),
                           ),
-                          if (controller.mentionFirst)
-                            Flexible(
-                              child: DropdownButtonFormField<String>(
-                                key: ValueKey(
-                                  '${mark.studentId}-${mark.mentionId}',
-                                ),
-                                isExpanded: true,
-                                initialValue:
-                                    controller.mentions.any(
-                                      (range) => range['id'] == mark.mentionId,
-                                    )
-                                    ? mark.mentionId
-                                    : null,
-                                decoration: InputDecoration(
-                                  labelText: context.tr.gradingMention,
-                                  helperText: mark.score != null
-                                      ? '${mark.score} / ${formatGradeNumber(evaluation.maxScore)}'
-                                      : !controller.mentions.any(
-                                          (range) =>
-                                              range['id'] == mark.mentionId,
-                                        )
-                                      ? mark.mentionCode
-                                      : null,
-                                  isDense: true,
-                                ),
-                                items: [
-                                  for (final range in controller.mentions)
-                                    DropdownMenuItem(
-                                      value: range['id'] as String,
-                                      child: Text(
-                                        '${range['letter']} — ${range['interpretation']}',
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                ],
-                                onChanged:
-                                    mark.marksLocked ||
-                                        controller.submitting.value
-                                    ? null
-                                    : (id) => controller.saveScore(
-                                        mark.studentId,
-                                        null,
-                                        mentionId: id,
-                                      ),
+                          SizedBox(
+                            width: 72,
+                            child: TextFormField(
+                              key: ValueKey('${mark.studentId}-${mark.score}'),
+                              initialValue:
+                                  controller.pendingScoreInputs.value[mark
+                                      .studentId] ??
+                                  mark.score?.toString() ??
+                                  '',
+                              enabled:
+                                  !mark.marksLocked &&
+                                  !controller.submitting.value,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              textInputAction: TextInputAction.next,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                border: const OutlineInputBorder(),
+                                hintText: '—',
+                                helperText: mark.mentionCode,
                               ),
-                            )
-                          else
-                            SizedBox(
-                              width: 72,
-                              child: TextFormField(
-                                key: ValueKey(
-                                  '${mark.studentId}-${mark.score}',
-                                ),
-                                initialValue:
-                                    controller.pendingScoreInputs.value[mark
-                                        .studentId] ??
-                                    mark.score?.toString() ??
-                                    '',
-                                enabled:
-                                    !mark.marksLocked &&
-                                    !controller.submitting.value,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
-                                textInputAction: TextInputAction.next,
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  border: const OutlineInputBorder(),
-                                  hintText: '—',
-                                  helperText: mark.mentionCode,
-                                ),
-                                onChanged: (value) => controller
-                                    .trackScoreInput(mark.studentId, value),
-                                onFieldSubmitted: (value) {
-                                  controller.saveScoreText(
-                                    mark.studentId,
-                                    value,
-                                  );
-                                },
-                                onEditingComplete: () {},
+                              onChanged: (value) => controller.trackScoreInput(
+                                mark.studentId,
+                                value,
                               ),
+                              onFieldSubmitted: (value) {
+                                controller.saveScoreText(mark.studentId, value);
+                              },
+                              onEditingComplete: () {},
                             ),
+                          ),
                         ],
                       ),
                     ),
@@ -1024,6 +975,7 @@ class _EvaluationCreateFormState extends State<_EvaluationCreateForm> {
 class _LiveReportCardRosterPage
     extends LScopedView<LiveReportCardRosterController> {
   const _LiveReportCardRosterPage({
+    super.key,
     required this.classId,
     required this.periodId,
   });
@@ -1050,16 +1002,31 @@ class _LiveReportCardRosterPage
     LiveReportCardRosterController controller,
   ) {
     return LWatch(() {
-      controller.students.value;
-      controller.errorMessage.value;
-      return controller.students.value.isEmpty
-          ? EmptyState(
-              title: context.tr.noStudents,
-              message: controller.errorMessage.value,
-            )
+      final rows = controller.students.value;
+      final loading = controller.loading.value;
+      final error = controller.errorMessage.value;
+      final more = controller.nextCursor.value != null;
+      if (rows.isEmpty && loading)
+        return const Center(child: CircularProgressIndicator());
+      if (rows.isEmpty && error.isNotEmpty) {
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(error),
+              TextButton(
+                onPressed: controller.load,
+                child: Text(context.tr.retry),
+              ),
+            ],
+          ),
+        );
+      }
+      return rows.isEmpty
+          ? EmptyState(title: context.tr.noStudents)
           : ListView.separated(
               padding: const EdgeInsets.all(PrototypeSpacing.md),
-              itemCount: controller.students.value.length + 1,
+              itemCount: rows.length + 1 + (more || error.isNotEmpty ? 1 : 0),
               separatorBuilder: (_, _) =>
                   const SizedBox(height: PrototypeSpacing.xs),
               itemBuilder: (context, i) {
@@ -1071,10 +1038,31 @@ class _LiveReportCardRosterPage
                     context.tr.generalComment,
                   ]);
                 }
-                final row = controller.students.value[i - 1];
-                void open() => context.push(
-                  '/report-cards/$classId/$periodId/${row.studentId}',
-                );
+                if (i > rows.length) {
+                  return Column(
+                    children: [
+                      if (error.isNotEmpty) Text(error),
+                      TextButton(
+                        onPressed: loading
+                            ? null
+                            : () => controller.load(more: more),
+                        child: Text(
+                          error.isNotEmpty
+                              ? context.tr.retry
+                              : context.tr.showMore,
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                final row = rows[i - 1];
+                Future<void> open() async {
+                  await context.push(
+                    '/report-cards/$classId/$periodId/${row.studentId}',
+                  );
+                  if (!controller.isClosed) await controller.load();
+                }
+
                 final grade = GradeValue(row.averageLabel, {
                   'grading': row.grading,
                   'rank': row.rank,
@@ -1121,6 +1109,7 @@ class _LiveReportCardRosterPage
 class _LiveReportCardCommentPage
     extends LScopedView<LiveReportCardCommentController> {
   const _LiveReportCardCommentPage({
+    super.key,
     required this.classId,
     required this.periodId,
     required this.studentId,

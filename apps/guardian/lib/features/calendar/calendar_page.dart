@@ -21,7 +21,6 @@ import 'calendar_controller.dart';
 
 HomeDayCategory _categoryForKind(String kind) {
   return switch (kind) {
-    'activity' => HomeDayCategory.activity,
     'assessment' => HomeDayCategory.assessment,
     _ => HomeDayCategory.lesson,
   };
@@ -327,7 +326,10 @@ class _MergedDayList extends StatelessWidget {
               category: _categoryForKind(sessions[i].kind),
             ),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push('/session/${sessions[i].id}'),
+            onTap: () => context.push(
+              '/session/${Uri.encodeComponent(sessions[i].id)}',
+              extra: sessions[i].kind,
+            ),
           ),
         ],
       ],
@@ -383,7 +385,10 @@ class _DayAgenda extends StatelessWidget {
               category: _categoryForKind(sessions[i].kind),
             ),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push('/session/${sessions[i].id}'),
+            onTap: () => context.push(
+              '/session/${Uri.encodeComponent(sessions[i].id)}',
+              extra: sessions[i].kind,
+            ),
           ),
         ],
       ],

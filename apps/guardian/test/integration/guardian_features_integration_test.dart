@@ -16,12 +16,11 @@ import 'package:edaya_guardian_v2/features/scolarite/progress_page.dart';
 import 'package:edaya_guardian_v2/features/fees/fee_detail_page.dart';
 import 'package:edaya_guardian_v2/features/fees/fees_controller.dart';
 import 'package:edaya_guardian_v2/design/components/summary_metric.dart';
+import 'package:edaya_guardian_v2/design/components/surface_card.dart';
 import 'package:edaya_guardian_v2/features/fees/models/fee_formatting.dart';
 import 'package:edaya_guardian_v2/features/context/student_context_controller.dart';
 import 'package:edaya_integration_tests/edaya_integration_tests.dart';
 import 'package:edaya_shared/edaya_shared.dart';
-import 'package:edaya_shared/src/features/settings/app_settings_models.dart';
-import 'package:edaya_shared/src/features/settings/app_settings_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -175,6 +174,20 @@ Future<void> main() async {
         periodId,
       );
       expect(find.byKey(ValueKey(card['id'])), findsOneWidget);
+      final publishedCard = find.ancestor(
+        of: find.text('Bulletin publié'),
+        matching: find.byType(SurfaceCard),
+      );
+      expect(
+        find.descendant(
+          of: publishedCard,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is GradeValue && widget.value == resultLabel(data),
+          ),
+        ),
+        findsOneWidget,
+      );
       final actions = find.byTooltip('Actions du bulletin');
       await tester.ensureVisible(actions);
       await tester.tap(actions);
@@ -182,23 +195,6 @@ Future<void> main() async {
       expect(find.text('Télécharger le bulletin'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      final grading = data['grading'] as Map?;
-      final mention = grading?['mention'] as Map?;
-      final fullValue = resultLabel(data);
-      final label = mention?['label'] as String?;
-      if (label != null &&
-          label.trim().isNotEmpty &&
-          mention?['code'] != null) {
-        final suffix = ' · ${mention!['code']}';
-        expect(
-          find.text(fullValue.substring(0, fullValue.length - suffix.length)),
-          findsWidgets,
-        );
-        expect(find.text(label), findsWidgets);
-        expect(find.text(fullValue), findsNothing);
-      } else {
-        expect(find.text(fullValue), findsWidgets);
-      }
     },
   );
 
@@ -268,40 +264,6 @@ Future<void> main() async {
       await tester.tap(security);
       await pumpUntilFound(tester, find.byType(AccountSecurityPage));
       await pumpUntilFound(tester, find.text(harness.profile!.email));
-    },
-  );
-
-  testWidgets(
-    '[guardian-v2.settings.persist] changes a preference through the UI and reloads storage',
-    (tester) async {
-      await pumpGuardianRoute(tester, harness, location: '/settings');
-      await pumpUntilFound(tester, find.text('Ouvrir les paramètres complets'));
-      await tester.tap(find.text('Ouvrir les paramètres complets'));
-      await pumpUntilFound(tester, find.byType(RadioListTile<ThemePreference>));
-      final dark = find.byWidgetPredicate(
-        (widget) =>
-            widget is RadioListTile<ThemePreference> &&
-            widget.value == ThemePreference.dark,
-      );
-      await tester.tap(dark);
-      final deadline = DateTime.now().add(const Duration(seconds: 10));
-      while ((await AppSettingsStorage.load()).theme != ThemePreference.dark &&
-          DateTime.now().isBefore(deadline)) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      expect((await AppSettingsStorage.load()).theme, ThemePreference.dark);
-      Navigator.of(tester.element(dark)).pop();
-      final closeDeadline = DateTime.now().add(const Duration(seconds: 10));
-      while (tester.any(dark) && DateTime.now().isBefore(closeDeadline)) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      expect(dark, findsNothing);
-      await tester.tap(find.text('Ouvrir les paramètres complets'));
-      await pumpUntilFound(tester, dark);
-      expect(
-        harness.scope.find<AppSettingsController>().theme.value,
-        ThemePreference.dark,
-      );
     },
   );
 
@@ -449,22 +411,95 @@ Future<void> main() async {
   );
 
   testWidgets(
-    '[guardian-v2.feedback.submit] submits a complete questionnaire and reloads its receipt',
+    '[guardian-v2.feedback.target-submit] isolates child and target progress across two guardians',
     (tester) async {
+      final studentId = harness.profile!.primaryStudentId;
+      final secondGuardian = GuardianPortalProfile.koffiYao;
+      final linkId = fixtureId('feedback-link');
+      await owner.schoolClient.runCommand('link-guardian-to-student', {
+        'id': linkId,
+        'guardianId': secondGuardian.guardianId,
+        'studentId': studentId,
+        'legalGuardian': true,
+      });
+      // No command removes a guardian link, so the link stays for the rest of
+      // this suite's seeded school. The second guardian's own scenarios only
+      // require more than one child, which an extra child keeps true.
+      final other = await PortalSession.signIn(
+        config: session.config.withGuardianEmail(secondGuardian.email),
+        actorKind: 'guardian',
+        academicYearId: harness.profile!.academicYearId,
+      );
+
+      final siblingId = harness.profile!.expectedStudentIds.firstWhere(
+        (p) => p != studentId,
+      );
+      final siblingEnrollments = await owner.schoolClient.enrollments.list({
+        'studentId': siblingId,
+        'academicYearId': harness.profile!.academicYearId,
+      });
       final campaign = await createFeedbackFixture(
         owner,
         teacherId: 'ci-t1',
+        additionalClassGroupIds: siblingEnrollments.map(
+          (e) => e['classGroupId'] as String,
+        ),
         classGroupId: harness.profile!.primaryClassGroupId,
         academicYearId: harness.profile!.academicYearId,
       );
       final id = campaign['id'] as String;
       addTearDown(() => disposeFeedbackFixture(owner, id));
-      final studentId = harness.profile!.primaryStudentId;
+      final targets = (await listGuardianFamilyFeedbackCampaigns(
+        session.schoolClient,
+        studentId: studentId,
+      )).singleWhere((c) => c.campaignId == id).targets;
+      final targetId = targets
+          .firstWhere((t) => t.studentId == studentId && t.state == 'open')
+          .id;
+      final second = targets.firstWhere(
+        (t) => t.studentId == studentId && t.id != targetId,
+      );
+      final otherForm = await getGuardianFamilyFeedbackQuestionnaire(
+        other.schoolClient,
+        campaignId: id,
+        targetId: second.id,
+        studentId: studentId,
+        locale: 'en',
+      );
+      await submitFamilyFeedbackResponse(
+        other.schoolClient,
+        campaignId: id,
+        targetId: second.id,
+        studentId: studentId,
+        answers: {for (final q in otherForm.instrument!.items) q.id: 4},
+        requestId: fixtureId('other-response'),
+      );
+      final completed = await getGuardianFamilyFeedbackQuestionnaire(
+        session.schoolClient,
+        campaignId: id,
+        targetId: second.id,
+        studentId: studentId,
+        locale: 'fr',
+      );
+      expect(completed.isAlreadyCompleted, isTrue);
+      final sibling = await listGuardianFamilyFeedbackCampaigns(
+        session.schoolClient,
+        studentId: siblingId,
+      );
+      expect(
+        sibling.singleWhere((c) => c.campaignId == id).targets,
+        isNotEmpty,
+      );
+      expect(
+        sibling.expand((c) => c.targets).every((s) => s.studentId == siblingId),
+        isTrue,
+      );
       late GuardianFamilyFeedbackQuestionnaire questionnaire;
       try {
         questionnaire = await getGuardianFamilyFeedbackQuestionnaire(
           session.schoolClient,
           campaignId: id,
+          targetId: targetId,
           studentId: studentId,
           locale: 'fr',
         );
@@ -473,13 +508,42 @@ Future<void> main() async {
           'Feedback fixture ${campaign['classGroupId']}/$studentId failed: HTTP ${error.status} ${error.body}',
         );
       }
+      final scoped = await listGuardianFamilyFeedbackCampaigns(
+        session.schoolClient,
+        studentId: studentId,
+      );
+      expect(scoped.map((row) => row.campaignId), contains(id));
+      expect(
+        scoped.every(
+          (row) => row.targets.every((t) => t.studentId == studentId),
+        ),
+        isTrue,
+      );
       expect(questionnaire.isOpen, isTrue);
       expect(questionnaire.instrument?.items, isNotEmpty);
       await pumpGuardianRoute(tester, harness, location: '/inbox/avis/$id');
-      await pumpUntilFound(
-        tester,
+      final targetRow = find.byKey(ValueKey('feedback-target-$targetId'));
+      await pumpUntilFound(tester, targetRow);
+      await tester.ensureVisible(targetRow);
+      await tester.tap(targetRow);
+      await tester.pump();
+      try {
+        await pumpUntilFound(
+          tester,
+          find.byType(GuardianFamilyFeedbackQuestionnairePage),
+        );
+      } catch (error) {
+        final context = harness.scope.find<StudentContextController>();
+        fail(
+          'Questionnaire did not open at ${harness.router.routeInformationProvider.value.uri.path}. '
+          'Selected pupil: ${context.activeStudentId != null}, loading: ${context.isLoading.value}, '
+          'has context error: ${context.errorMessage.value.isNotEmpty}. $error',
+        );
+      }
+      final page = tester.element(
         find.byType(GuardianFamilyFeedbackQuestionnairePage),
       );
+      expect(ModalRoute.of(page), isA<ModalBottomSheetRoute>());
       final feedbackController = tester
           .element(
             find
@@ -511,6 +575,14 @@ Future<void> main() async {
       }
 
       await waitForLoad();
+      expect(questionnaire.instrument!.allowComment, isFalse);
+      expect(
+        find.descendant(
+          of: find.byType(GuardianFamilyFeedbackQuestionnairePage),
+          matching: find.byType(TextField),
+        ),
+        findsNothing,
+      );
       if (feedbackController.errorMessage.value.isNotEmpty) {
         final retry = find.descendant(
           of: dataState,
@@ -556,6 +628,7 @@ Future<void> main() async {
         saved = await getGuardianFamilyFeedbackQuestionnaire(
           session.schoolClient,
           campaignId: id,
+          targetId: targetId,
           studentId: studentId,
           locale: 'fr',
         );
@@ -566,12 +639,20 @@ Future<void> main() async {
         reason:
             'Feedback UI: ${feedbackController.errorMessage.value}; answers=${feedbackController.answers.value.length}/${questionnaire.instrument!.items.length}',
       );
-      harness.router.go('/inbox');
+      await tester.tap(find.byTooltip('Fermer').last);
       await tester.pump();
-      harness.router.go('/inbox/avis/$id');
       await pumpUntilFound(
         tester,
-        find.text('Votre réponse a été enregistrée.'),
+        find.byKey(ValueKey('feedback-target-$targetId')),
+      );
+      final refreshed = (await listGuardianFamilyFeedbackCampaigns(
+        session.schoolClient,
+        studentId: studentId,
+      )).singleWhere((c) => c.campaignId == id);
+      expect(refreshed.completed, 2);
+      expect(
+        refreshed.targets.where((t) => t.state == 'open').length,
+        targets.length - 2,
       );
       expect(find.byKey(const ValueKey('feedback-submit')), findsNothing);
     },

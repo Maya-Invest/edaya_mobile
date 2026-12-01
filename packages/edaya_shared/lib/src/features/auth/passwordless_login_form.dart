@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:levit_flutter/levit_flutter.dart';
+import '../../config/dev_api_url_settings.dart';
+import '../../config/developer_settings_config.dart';
 import '../../l10n/l10n_extension.dart';
 import 'login_controller.dart';
 import 'otp_delivery_controls.dart';
@@ -12,10 +14,12 @@ class PasswordlessLoginForm extends StatelessWidget {
     required this.controller,
     this.subtitle,
     this.teacherQuickLogin = false,
+    this.showApiSwitcher = false,
   });
   final LoginController controller;
   final String? subtitle;
   final bool teacherQuickLogin;
+  final bool showApiSwitcher;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -70,13 +74,19 @@ class PasswordlessLoginForm extends StatelessWidget {
               TextFormField(
                 key: const Key('auth-identifier'),
                 initialValue: controller.email.value,
-                keyboardType: TextInputType.emailAddress,
+                keyboardType:
+                    controller.delivery.phoneAvailable.value &&
+                        !controller.delivery.emailAvailable.value
+                    ? TextInputType.phone
+                    : TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.username],
                 autocorrect: false,
                 enabled: !controller.isBusy.value,
                 decoration: InputDecoration(
                   labelText: controller.delivery.phoneAvailable.value
-                      ? context.tr.contactLabel
+                      ? controller.delivery.emailAvailable.value
+                            ? context.tr.contactLabel
+                            : context.tr.phoneLabel
                       : context.tr.emailLabel,
                   helperText:
                       controller.delivery.phoneAvailable.value &&
@@ -91,6 +101,13 @@ class PasswordlessLoginForm extends StatelessWidget {
                 onChanged: controller.setEmail,
               ),
               const SizedBox(height: 12),
+              if (controller.delivery.phoneAvailable.value &&
+                  RegExp(r'^[+\d(]').hasMatch(controller.email.value.trim()) &&
+                  !controller.email.value.contains('@'))
+                OtpMethodPicker(
+                  state: controller.delivery,
+                  contact: controller.email.value,
+                ),
               if (teacherQuickLogin)
                 TextButton(
                   onPressed: controller.isBusy.value
@@ -263,6 +280,7 @@ class PasswordlessLoginForm extends StatelessWidget {
             OtpDeliveryControls(
               state: controller.delivery,
               onResend: () => controller.resendOtp(),
+              onWhatsApp: () => controller.resendOtp(action: 'whatsapp'),
               onSms: () => controller.resendOtp(action: 'sms'),
               onRetry: () => controller.resendOtp(action: 'retry'),
             ),
@@ -275,6 +293,16 @@ class PasswordlessLoginForm extends StatelessWidget {
           ],
         );
       }),
+      if (showApiSwitcher && !DeveloperSettingsConfig.production) ...[
+        const SizedBox(height: 16),
+        LWatch(
+          () => DevApiUrlSettings(
+            compact: true,
+            enabled: !controller.isBusy.value,
+            applyOverride: controller.changeApiUrl,
+          ),
+        ),
+      ],
     ],
   );
 }
