@@ -1,3 +1,4 @@
+import 'package:levit_flutter/levit_flutter.dart';
 import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:edaya_guardian_v2/features/fees/payment_detail_page.dart';
@@ -49,12 +50,21 @@ void main() {
       () => find.byType(DemoFrame).evaluate().isNotEmpty,
       'Open demo',
     );
-    final settings = EdayaRootScope.find<AppSettingsController>();
-    final router = EdayaRootScope.find<GoRouter>();
+    final settings = tester
+        .element(find.byType(MaterialApp).first)
+        .levit
+        .find<AppSettingsController>();
+    final router = tester
+        .element(find.byType(MaterialApp).first)
+        .levit
+        .find<GoRouter>();
     final channel = PushNotificationConfigs.guardian;
     final notifications = FcmPushNotificationService(
       config: channel,
-      schoolClientFactory: EdayaRootScope.find<SchoolClientFactory>(),
+      schoolClientFactory: tester
+          .element(find.byType(MaterialApp).first)
+          .levit
+          .find<SchoolClientFactory>(),
     );
     if (Platform.isAndroid) await notifications.initialize();
     for (final language in [LanguagePreference.en, LanguagePreference.fr]) {
@@ -62,12 +72,12 @@ void main() {
       await tester.pumpAndSettle();
       final tr = lookupAppLocalizations(Locale(language.name));
       final screens = {
-        '/calendar': tr.viewAllAttendance,
+        '/calendar': tr.workspaceHistory,
         '/attendance': tr.attendanceStatusPresent,
         '/fees': tr.summary,
         '/fees/payment/demo-amina-receipt': tr.downloadReceipt,
         '/fees/payment/test-refund': tr.paymentKindDisbursement,
-        '/scolarite/progress': tr.indicativeAverageAcrossTheSubjectsTracked,
+        '/scolarite/progress': tr.teachingProgressTab,
         '/child': tr.photo,
         '/inbox/avis/demo-amina-survey/demo-target-demo-amina-0?studentId=demo-amina':
             tr.familyFeedbackCannotAssess,
@@ -75,16 +85,23 @@ void main() {
         '/settings': tr.openAllSettings,
       };
       for (final screen in screens.entries) {
+        // Attendance is part of the lesson's date and time line in History.
+        final label = screen.key == '/attendance'
+            ? find.textContaining(' · ${screen.value}')
+            : find.text(screen.value);
         router.go(screen.key);
         await tester.pumpAndSettle();
         await waitFor(
-          () => find.text(screen.value).evaluate().isNotEmpty,
+          () => label.evaluate().isNotEmpty,
           '${language.name} ${screen.key} should show "${screen.value}"',
         );
-        expect(
-          tester.element(find.text(screen.value).first).tr.localeName,
-          language.name,
-        );
+        expect(tester.element(label.first).tr.localeName, language.name);
+        if (screen.key == '/scolarite/progress') {
+          await waitFor(
+            () => find.text('50 %').evaluate().isNotEmpty,
+            'Demo subject progress',
+          );
+        }
         if (screen.key.endsWith('/test-refund')) {
           final detail = find.byType(PaymentDetailPage);
           expect(
@@ -138,7 +155,11 @@ void main() {
     }
     await notifications.dispose();
     final active =
-        EdayaRootScope.find<SchoolClientFactory>()() as DemoSchoolClient;
+        tester
+                .element(find.byType(MaterialApp).first)
+                .levit
+                .find<SchoolClientFactory>()()
+            as DemoSchoolClient;
     await tester.pumpWidget(const SizedBox.shrink());
     await active.store.erase();
   });

@@ -69,7 +69,7 @@ Future<void> enterTestCode(
 
 Future<void> main() async {
   LiveApiWidgetTestBinding();
-  Levit.enableAutoLinking();
+  LevitFlutter.ensureInitialized();
   final skip = await resolveIntegrationSkipReason();
   if (skip != null) {
     testWidgets('teacher auth disabled', (_) async {}, skip: true);
@@ -80,7 +80,7 @@ Future<void> main() async {
   Widget app() {
     return LScope(
       name: 'teacher-auth-${DateTime.now().microsecondsSinceEpoch}',
-      dependencyFactory: (current) {
+      configure: (current) {
         scope = current;
         registerPrototypeDependencies(
           current,

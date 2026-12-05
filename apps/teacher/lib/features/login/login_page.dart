@@ -30,11 +30,19 @@ class _MockLoginPage extends StatefulWidget {
   State<_MockLoginPage> createState() => _MockLoginPageState();
 }
 
-class _MockLoginPageState extends State<_MockLoginPage> {
-  var _codeSent = false;
+class _MockLoginPageDraft {
+  var codeSent = false;
+}
+
+class _MockLoginPageState
+    extends ScopedEditorState<_MockLoginPage, _MockLoginPageDraft> {
+  @override
+  bool get boundToSelection => false;
+  @override
+  _MockLoginPageDraft createDraft() => _MockLoginPageDraft();
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildEditor(BuildContext context) {
     final store = context.levit.find<MockStore>();
 
     return _LoginChrome(
@@ -42,18 +50,20 @@ class _MockLoginPageState extends State<_MockLoginPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            _codeSent ? context.tr.verifyContactTitle : context.tr.signInTitle,
+            draft.codeSent
+                ? context.tr.verifyContactTitle
+                : context.tr.signInTitle,
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: PrototypeSpacing.sm),
           Text(
-            _codeSent
+            draft.codeSent
                 ? context.tr.teacherMockVerifyHint
                 : context.tr.teacherMockSignInHint,
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: PrototypeSpacing.md),
-          if (!_codeSent) ...[
+          if (!draft.codeSent) ...[
             TextField(
               decoration: InputDecoration(
                 labelText: context.tr.emailLabel,
@@ -63,7 +73,7 @@ class _MockLoginPageState extends State<_MockLoginPage> {
             ),
             const SizedBox(height: PrototypeSpacing.lg),
             FilledButton(
-              onPressed: () => setState(() => _codeSent = true),
+              onPressed: () => editor.edit((draft) => draft.codeSent = true),
               child: Text(context.tr.sendCodeButton),
             ),
           ] else ...[
@@ -93,9 +103,9 @@ class _LiveLoginPage extends LScopedView<LoginController> {
   const _LiveLoginPage();
 
   @override
-  LoginController onConfigScope(LevitScope scope) {
+  void onConfigureScope(LevitScope scope) {
     final pending = scope.find<PendingInvitationStore>();
-    return scope.put(
+    scope.put<LoginController>(
       () => LoginController(
         authClient: scope.find<AuthClient>(),
         session: scope.find<AppSessionController>(),

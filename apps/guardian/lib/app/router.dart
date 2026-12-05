@@ -173,8 +173,15 @@ GoRouter createRouter({
         ),
       ),
       ShellRoute(
-        builder: (context, state, child) =>
-            WorkspaceShell(uri: state.uri, child: child),
+        builder: (context, state, child) => LWatch(() {
+          final session = context.levit.findOrNull<AppSessionController>();
+          return LScope(
+            name: 'guardian-workspace',
+            args: [session?.user.value?.id],
+
+            child: WorkspaceShell(uri: state.uri, child: child),
+          );
+        }),
         routes: [
           guardianRoute(path: '/home', builder: (_, _) => const HomePage()),
           guardianRoute(
@@ -363,7 +370,7 @@ GoRouter createRouter({
           ),
           guardianRoute(
             path: '/child',
-            builder: (_, _) => const ChildProfilePage(),
+            builder: (_, _) => const WorkspacePage(child: ChildProfilePage()),
           ),
           guardianRoute(
             path: '/account',
@@ -371,7 +378,8 @@ GoRouter createRouter({
           ),
           guardianRoute(
             path: '/account/profile',
-            builder: (_, _) => const proto.AccountProfilePage(),
+            builder: (_, _) =>
+                const WorkspacePage(child: proto.AccountProfilePage()),
           ),
           guardianRoute(
             path: '/settings',

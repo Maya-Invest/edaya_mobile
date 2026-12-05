@@ -14,7 +14,6 @@ export 'src/access/school_client.dart';
 export 'src/l10n/l10n_extension.dart';
 export 'src/l10n/l10n_lookup.dart';
 export 'src/app/edaya_app_root.dart';
-export 'src/app/edaya_root_scope.dart';
 export 'src/app/router_refresh.dart';
 export 'src/app/edaya_colors.dart';
 export 'src/app/edaya_tokens.g.dart';
@@ -98,3 +97,6 @@ export 'src/academic/grade_presentation.dart';
 export 'src/demo/demo_grading.dart' show demoGrade;
 
 export 'src/features/invite/invitation_page.dart';
+export 'src/access/workspace_context.dart';
+export 'src/ui/scoped_editor.dart';
+export 'src/ui/scoped_result.dart';

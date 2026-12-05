@@ -1,9 +1,9 @@
-import 'package:flutter/foundation.dart';
+import 'package:edaya_shared/edaya_shared.dart' show RevisionController;
 
 part 'models.dart';
 part 'fixtures.dart';
 
-class MockStore extends ChangeNotifier {
+class MockStore extends RevisionController {
   MockStore() {
     _schools.addAll(_defaultSchools);
     _students.addAll(_defaultStudents);
@@ -407,17 +407,17 @@ class MockStore extends ChangeNotifier {
     final normalized = DateTime(date.year, date.month, date.day);
     _calendarWeekStart = mondayOf(normalized);
     selectedDayIndex = normalized.weekday - DateTime.monday;
-    notifyListeners();
+    refresh();
   }
 
   void goToPreviousWeek() {
     _calendarWeekStart = _calendarWeekStart.subtract(const Duration(days: 7));
-    notifyListeners();
+    refresh();
   }
 
   void goToNextWeek() {
     _calendarWeekStart = _calendarWeekStart.add(const Duration(days: 7));
-    notifyListeners();
+    refresh();
   }
 
   void selectCalendarDayOffset(int dayOffset) {
@@ -455,22 +455,22 @@ class MockStore extends ChangeNotifier {
 
   void signIn() {
     isAuthenticated = true;
-    notifyListeners();
+    refresh();
   }
 
   void signOut() {
     isAuthenticated = false;
-    notifyListeners();
+    refresh();
   }
 
   void selectStudent(String id) {
     activeStudentId = id;
-    notifyListeners();
+    refresh();
   }
 
   void selectYearForSchool(String schoolId, String year) {
     _selectedYearBySchool[schoolId] = year;
-    notifyListeners();
+    refresh();
   }
 
   void selectYear(String year) {
@@ -479,17 +479,17 @@ class MockStore extends ChangeNotifier {
 
   void setScolariteTab(int index) {
     scolariteTab = index;
-    notifyListeners();
+    refresh();
   }
 
   void selectDay(int index) {
     selectedDayIndex = index;
-    notifyListeners();
+    refresh();
   }
 
   void selectSubject(String subject) {
     selectedSubject = subject;
-    notifyListeners();
+    refresh();
   }
 
   static const _subjectSlugs = <String, String>{
@@ -514,14 +514,14 @@ class MockStore extends ChangeNotifier {
     final period = _academicPeriods.firstWhere((item) => item.id == periodId);
     if (!period.isSelectable) return;
     selectedPeriodId = periodId;
-    notifyListeners();
+    refresh();
   }
 
   void markMessageRead(String id) {
     final msg = _messages.firstWhere((m) => m.id == id);
     if (msg.read) return;
     msg.read = true;
-    notifyListeners();
+    refresh();
   }
 
   MockSession? sessionById(String id) {

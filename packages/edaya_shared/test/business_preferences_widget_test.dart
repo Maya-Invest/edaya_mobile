@@ -96,7 +96,7 @@ Widget preferencesApp(
   bool scaled = false,
 }) => LScope(
   name: 'prefs-$language-$scaled',
-  dependencyFactory: (scope) => scope.put<AuthClient>(() => server.auth),
+  configure: (scope) => scope.put<AuthClient>(() => server.auth),
   child: MaterialApp(
     locale: Locale(language),
     localizationsDelegates: AppLocalizations.localizationsDelegates,

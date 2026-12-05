@@ -22,11 +22,23 @@ class WorkspaceHome extends StatefulWidget {
   State<WorkspaceHome> createState() => _WorkspaceHomeState();
 }
 
-class _WorkspaceHomeState extends State<WorkspaceHome>
+class _WorkspaceHomeDraft {
+  DateTime? wake;
+  String registerKey = '';
+  Future<List<({String id, String label, bool done})>>? registers;
+}
+
+class _WorkspaceHomeState
+    extends ScopedEditorState<WorkspaceHome, _WorkspaceHomeDraft>
     with WidgetsBindingObserver {
+  @override
+  bool get boundToSelection => false;
+  @override
+  _WorkspaceHomeDraft createDraft() => _WorkspaceHomeDraft();
+
   final _lessonList = GlobalKey();
   Timer? timer;
-  DateTime? wake;
+
   @override
   void initState() {
     super.initState();
@@ -36,20 +48,20 @@ class _WorkspaceHomeState extends State<WorkspaceHome>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
-        mounted &&
+        (mounted && editor.isCurrent) &&
         prototypeIsLive(context)) {
-      registerKey = '';
-      setState(() {});
+      draft.registerKey = '';
+      editor.edit((draft) {});
     }
   }
 
   void atBoundary(DateTime now, DateTime at) {
-    if (at.isAtSameMomentAs(wake ?? now)) return;
-    wake = at;
+    if (at.isAtSameMomentAs(draft.wake ?? now)) return;
+    draft.wake = at;
     timer?.cancel();
     timer = Timer(at.difference(now) + const Duration(milliseconds: 50), () {
-      if (mounted) {
-        setState(() {});
+      if (mounted && editor.isCurrent) {
+        editor.edit((draft) {});
       }
     });
   }
@@ -61,8 +73,6 @@ class _WorkspaceHomeState extends State<WorkspaceHome>
     super.dispose();
   }
 
-  String registerKey = '';
-  Future<List<({String id, String label, bool done})>>? registers;
   Future<List<({String id, String label, bool done})>> loadRegisters(
     SchoolClientFactory factory,
     List<AssignedClass> classes,
@@ -83,7 +93,7 @@ class _WorkspaceHomeState extends State<WorkspaceHome>
   Widget day(BuildContext context) {
     if (!prototypeIsLive(context)) return const SizedBox.shrink();
     final teacher = context.levit.find<TeacherContextController>();
-    final now = teacher.schoolTime(SchoolClock.now());
+    final now = teacher.schoolTime(SchoolClock.of(LScope.of(context)).read());
     final assignment = teacher.activeAssignment;
     final workspace = teacher.selection;
     final teacherId = teacher.teacherId.value;
@@ -104,9 +114,9 @@ class _WorkspaceHomeState extends State<WorkspaceHome>
         .toList();
     final key =
         '${workspace?.schoolId}/${teacher.teacherId.value}/${workspace?.academicYearId}/${now.year}-${now.month}-${now.day}/${homerooms.map((c) => c.id).join(",")}';
-    if (key != registerKey) {
-      registerKey = key;
-      registers = loadRegisters(
+    if (key != draft.registerKey) {
+      draft.registerKey = key;
+      draft.registers = loadRegisters(
         context.levit.find<SchoolClientFactory>(),
         homerooms,
         now,
@@ -123,17 +133,17 @@ class _WorkspaceHomeState extends State<WorkspaceHome>
           ),
         ),
         const SizedBox(height: PrototypeSpacing.md),
-        FutureBuilder(
-          key: ValueKey(registerKey),
-          future: registers,
+        ScopedResult(
+          key: ValueKey(draft.registerKey),
+          future: draft.registers!,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
               return TextButton(
-                onPressed: () => setState(() => registerKey = ''),
+                onPressed: () => editor.edit((draft) => draft.registerKey = ''),
                 child: Text(context.tr.retryLoadingAttendance),
               );
             }
-            final entries = snapshot.data;
+            final entries = snapshot.valueOrNull;
             if (entries == null || entries.isEmpty) {
               return const SizedBox.shrink();
             }
@@ -154,7 +164,7 @@ class _WorkspaceHomeState extends State<WorkspaceHome>
                   onTap: () async {
                     var id = entries.first.id;
                     if (entries.length > 1) {
-                      final selected = await showModalBottomSheet<String>(
+                      final selected = await showLevitModalBottomSheet<String>(
                         context: context,
                         builder: (sheet) => WorkspaceSheet(
                           title: context.tr.dailyAttendanceRegisters,
@@ -173,7 +183,8 @@ class _WorkspaceHomeState extends State<WorkspaceHome>
                       id = selected;
                     }
                     await context.push('/classes/$id/attendance');
-                    if (mounted) setState(() => registerKey = '');
+                    if (mounted && editor.isCurrent)
+                      editor.edit((draft) => draft.registerKey = '');
                   },
                   trailing: const Icon(Icons.chevron_right),
                 ),
@@ -204,7 +215,7 @@ class _WorkspaceHomeState extends State<WorkspaceHome>
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget buildEditor(BuildContext context) => LayoutBuilder(
     builder: (context, box) => LWatch(() {
       final live = prototypeIsLive(context);
       final tc = live ? context.levit.find<TeacherContextController>() : null;

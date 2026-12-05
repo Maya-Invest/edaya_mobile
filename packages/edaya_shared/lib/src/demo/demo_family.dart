@@ -153,7 +153,7 @@ extension DemoFamily on DemoSchool {
       final start = DateTime.parse(times['startsAt'] as String);
       final past = !DateTime.parse(
         times['endsAt'] as String,
-      ).isAfter(SchoolClock.now());
+      ).isAfter(SchoolClock.demoDate);
       if (past && row['status'] == 'cancelled') return missing;
       final placements = matching('enrollments', {
         ...pupil,
@@ -585,7 +585,7 @@ extension DemoFamily on DemoSchool {
     List<Row> studentRows(String table) => matching(table, {
       'studentId': student,
     }).where((r) => visible(table, r)).toList();
-    final clock = SchoolClock.now();
+    final clock = SchoolClock.demoDate;
     final records = studentRows('attendance');
     final dayIds =
         (query('get-student-timetable', {

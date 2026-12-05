@@ -28,7 +28,7 @@ HomeDayCategory _categoryForKind(String kind) {
 
 String _formatSessionTime(CalendarSession session) {
   final fmt = AppDateFormatting.clockFormat(
-    AppSettingsStorage.cached.timeFormat,
+    AppSettingsController.preferredTimeFormat,
     systemL10n().localeName,
   );
   return '${fmt.format(session.startsAt)} – ${fmt.format(session.endsAt)}';
@@ -56,8 +56,10 @@ class _MockCalendarPage extends LScopedView<StoreBoundController> {
   const _MockCalendarPage();
 
   @override
-  StoreBoundController onConfigScope(LevitScope scope) {
-    return scope.put(() => StoreBoundController(scope.find<MockStore>()));
+  void onConfigureScope(LevitScope scope) {
+    scope.put<StoreBoundController>(
+      () => StoreBoundController(scope.find<MockStore>()),
+    );
   }
 
   @override
@@ -103,7 +105,11 @@ class _MockCalendarPage extends LScopedView<StoreBoundController> {
             child: _MockMergedDayList(
               sessions: store.sessionsForSelectedDay
                   .map(calendarSessionFromMock)
-                  .where((s) => s.endsAt.isAfter(SchoolClock.now()))
+                  .where(
+                    (s) => s.endsAt.isAfter(
+                      SchoolClock.of(LScope.of(context)).read(),
+                    ),
+                  )
                   .toList(),
               events: store.eventsForSelectedDay
                   .map(schoolEventFromMock)
@@ -163,9 +169,10 @@ class _LiveCalendarPage extends LScopedView<CalendarController> {
   const _LiveCalendarPage();
 
   @override
-  CalendarController onConfigScope(LevitScope scope) {
-    return scope.put(
+  void onConfigureScope(LevitScope scope) {
+    scope.put<CalendarController>(
       () => CalendarController(
+        clock: SchoolClock.of(scope),
         studentContext: scope.find<StudentContextController>(),
         academicYear: scope.find<AcademicYearController>(),
         schoolClient: scope.find<SchoolClientFactory>(),
@@ -223,7 +230,7 @@ class _CalendarDatePicker extends StatelessWidget {
     );
     if (picked != null) {
       controller.selectDay(picked);
-      controller.weekStart(startOfWeek(picked));
+      controller.changeWeekStart(startOfWeek(picked));
     }
   }
 
@@ -280,7 +287,9 @@ class _MergedDayList extends StatelessWidget {
     }
 
     final sessions = controller.sessionsForSelectedDay
-        .where((s) => s.endsAt.isAfter(SchoolClock.now()))
+        .where(
+          (s) => s.endsAt.isAfter(SchoolClock.of(LScope.of(context)).read()),
+        )
         .toList();
     final events = controller.eventsForSelectedDay;
     final noSchoolDay = events.where((e) => e.isNonSchoolDay).firstOrNull;

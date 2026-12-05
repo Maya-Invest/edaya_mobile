@@ -28,7 +28,7 @@ void testLoginApiSwitcher({
       FlutterSecureStorage.setMockInitialValues({});
       ApiBaseUrlConfig.configure(appDefaultUrl: ApiBaseUrlConfig.stagingUrl);
       await ApiBaseUrlConfig.load();
-      Levit.enableAutoLinking();
+      LevitFlutter.ensureInitialized();
 
       final requests = <Uri>[];
       final firstSend = Completer<void>();
@@ -68,10 +68,11 @@ void testLoginApiSwitcher({
         }),
       );
       final invitation = PendingInvitationStore();
-      if (app == 'guardian-v2') invitation.review = {'claim': 'previous-invitation'};
+      if (app == 'guardian-v2')
+        invitation.review = {'claim': 'previous-invitation'};
       await tester.pumpWidget(
         LScope(
-          dependencyFactory: (scope) {
+          configure: (scope) {
             registerRuntime(scope);
             scope.put<AuthClient>(() => auth);
             scope.put<PendingInvitationStore>(() => invitation);

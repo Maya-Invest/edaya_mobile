@@ -1,3 +1,4 @@
+import 'package:levit_flutter/levit_testing.dart';
 import 'dart:async';
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
 
@@ -36,12 +37,15 @@ void main() {
     'two reconnects preserve rejected legacy work and send numeric zero once',
     () async {
       final store = InMemoryTeacherOutboxStore(), transport = _MarkTransport();
-      final controller = TeacherOutboxController(
-        outboxStore: store,
-        schoolClient: () => api.createSchoolClient(transport),
+      final controllerScope = LevitTestScope();
+      final controller = controllerScope.put(
+        () => TeacherOutboxController(
+          outboxStore: store,
+          schoolClient: () => api.createSchoolClient(transport),
+        ),
       );
-      controller.onInit();
-      addTearDown(controller.onClose);
+      addTearDown(controllerScope.close);
+
       for (final (id, kind, payload) in [
         ('zero', TeacherOutboxKind.mark, {'score': 0, 'mentionId': 'old'}),
         ('mention', TeacherOutboxKind.mark, {'mentionId': 'old'}),

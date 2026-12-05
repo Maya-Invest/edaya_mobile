@@ -1,10 +1,18 @@
+import 'package:levit_flutter/levit_flutter.dart';
 import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import '../auth/app_session_controller.dart';
 import '../push/push_notifications.dart';
 
 /// Pending destinations are held in memory only, and are resolved against current profiles.
-class ConversationNotificationNavigation {
+class ConversationNotificationNavigation extends LevitScopeDisposable {
+  @override
+  Future<void> onClose() {
+    _closed = true;
+    return _reset();
+  }
+
+  bool _closed = false;
   StreamSubscription<dynamic>? _profiles, _grants, _user;
   Map<String, String>? _pending;
   String? _subject;
@@ -17,6 +25,7 @@ class ConversationNotificationNavigation {
     required String kind,
     required void Function(String path) onReady,
   }) {
+    if (_closed || session.isClosed) return false;
     final data = notificationMessageData(message);
     final id = data['conversationId'];
     final path = parseNotificationDeepLink(message)?.path;
@@ -31,7 +40,10 @@ class ConversationNotificationNavigation {
     _subject = session.user.value?.id;
     final generation = _generation;
     Future<void> attempt() async {
-      if (_opening ||
+      if (_closed ||
+          session.isClosed ||
+          session.isSigningOut.value ||
+          _opening ||
           _pending == null ||
           generation != _generation ||
           !session.isAuthenticated) {
@@ -41,6 +53,7 @@ class ConversationNotificationNavigation {
         clear();
         return;
       }
+      _subject ??= session.user.value?.id;
       final schoolId = data['schoolId'];
       if (!feedback && (schoolId == null || schoolId.isEmpty)) {
         clear();
@@ -62,7 +75,10 @@ class ConversationNotificationNavigation {
           );
           if (profiles.isEmpty) return;
           final error = await session.selectProfile(profiles.first);
-          if (generation != _generation) return;
+          if (generation != _generation ||
+              session.isClosed ||
+              _subject != session.user.value?.id)
+            return;
           if (error != null) {
             clear();
             return;
@@ -108,15 +124,19 @@ class ConversationNotificationNavigation {
     return true;
   }
 
-  void clear() {
+  void clear() => unawaited(_reset());
+
+  Future<void> _reset() async {
     _generation++;
     _pending = null;
     _attempt = null;
-    unawaited(_profiles?.cancel());
-    unawaited(_grants?.cancel());
-    unawaited(_user?.cancel());
+    final subscriptions = [_profiles, _grants, _user];
     _profiles = null;
     _grants = null;
     _user = null;
+    await Future.wait([
+      for (final sub in subscriptions)
+        if (sub != null) sub.cancel(),
+    ]);
   }
 }

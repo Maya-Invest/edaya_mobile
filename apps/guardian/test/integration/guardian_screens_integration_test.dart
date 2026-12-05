@@ -37,7 +37,7 @@ Future<void> main() async {
     await initializeDateFormatting('fr_FR');
     await loadDesignReviewFonts();
   });
-  Levit.enableAutoLinking();
+  LevitFlutter.ensureInitialized();
 
   final skip = await resolveIntegrationSkipReason();
   if (skip != null) {

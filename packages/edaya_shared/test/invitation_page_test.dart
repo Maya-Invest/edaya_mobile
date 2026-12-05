@@ -13,7 +13,7 @@ class _Push extends Fake implements PushNotificationService {}
 void main() {
   for (final locale in ['en', 'fr']) {
     testWidgets('link invitation review at 200% in $locale', (tester) async {
-      Levit.enableAutoLinking();
+      LevitFlutter.ensureInitialized();
       var completions = 0;
       var verifications = 0;
       var otpStarts = 0;
@@ -110,7 +110,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       Widget buildApp(String token) => LScope(
-        dependencyFactory: (scope) {
+        configure: (scope) {
           scope.put<AuthClient>(() => auth);
           scope.put<PendingInvitationStore>(() => pending);
           scope.put<AppSessionController>(
@@ -169,7 +169,9 @@ void main() {
       final accept = find.byKey(const Key('auth-submit'));
       expect(find.text('p•••@example.test'), findsOneWidget);
       expect(tester.getSize(accept).height, greaterThanOrEqualTo(48));
-      final confirmContact = find.byKey(const Key('invitation-confirm-contact'));
+      final confirmContact = find.byKey(
+        const Key('invitation-confirm-contact'),
+      );
       final consent = find.byKey(const Key('auth-terms-accept'));
       expect(tester.widget<CheckboxListTile>(confirmContact).value, isFalse);
       expect(tester.widget<CheckboxListTile>(consent).value, isFalse);

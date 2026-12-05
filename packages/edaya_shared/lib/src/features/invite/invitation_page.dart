@@ -22,7 +22,7 @@ class InvitationPage extends LScopedView<LoginController> {
   final Future<void> Function() onContinueToLogin;
 
   @override
-  LoginController onConfigScope(LevitScope scope) => scope.put(
+  void onConfigureScope(LevitScope scope) => scope.put<LoginController>(
     () => LoginController(
       authClient: scope.find<AuthClient>(),
       session: scope.find<AppSessionController>(),
@@ -44,13 +44,7 @@ class _ClaimForm extends StatefulWidget {
   State<_ClaimForm> createState() => _ClaimFormState();
 }
 
-class _ClaimFormState extends State<_ClaimForm> {
-  final factor = TextEditingController();
-  AuthClient get auth => context.levit.find<AuthClient>();
-  AppSessionController get session =>
-      context.levit.find<AppSessionController>();
-  PendingInvitationStore get pending =>
-      context.levit.find<PendingInvitationStore>();
+class _ClaimFormDraft {
   Map<String, dynamic>? accepted;
   String? secret;
   String? error;
@@ -58,12 +52,26 @@ class _ClaimFormState extends State<_ClaimForm> {
   bool loading = true;
   bool contactConfirmed = false;
   bool standardSignInRequired = false;
+}
+
+class _ClaimFormState extends ScopedEditorState<_ClaimForm, _ClaimFormDraft> {
+  @override
+  bool get boundToSelection => false;
+  @override
+  _ClaimFormDraft createDraft() => _ClaimFormDraft();
+
+  final factor = TextEditingController();
+  AuthClient get auth => context.levit.find<AuthClient>();
+  AppSessionController get session =>
+      context.levit.find<AppSessionController>();
+  PendingInvitationStore get pending =>
+      context.levit.find<PendingInvitationStore>();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !editor.isCurrent) return;
       final token = widget.page.token.trim();
       final reuseExisting =
           pending.token == token &&
@@ -72,7 +80,7 @@ class _ClaimFormState extends State<_ClaimForm> {
           (pending.review!['expiresAt'] as int) >
               DateTime.now().millisecondsSinceEpoch;
       if (reuseExisting) {
-        setState(() => loading = false);
+        editor.edit((draft) => draft.loading = false);
       } else {
         run(verify);
       }
@@ -83,12 +91,12 @@ class _ClaimFormState extends State<_ClaimForm> {
   void didUpdateWidget(covariant _ClaimForm oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.page.token != widget.page.token) {
-      accepted = null;
-      secret = null;
-      contactConfirmed = false;
-      standardSignInRequired = false;
+      draft.accepted = null;
+      draft.secret = null;
+      draft.contactConfirmed = false;
+      draft.standardSignInRequired = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) run(verify);
+        if (mounted && editor.isCurrent) run(verify);
       });
     }
   }
@@ -100,15 +108,15 @@ class _ClaimFormState extends State<_ClaimForm> {
   }
 
   Future<void> run(Future<void> Function() work) async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      error = null;
+    if (draft.busy) return;
+    editor.edit((draft) {
+      draft.busy = true;
+      draft.error = null;
     });
     try {
       await work();
     } on api.ApiError catch (failure) {
-      if (!mounted) return;
+      if (!mounted || !editor.isCurrent) return;
       final body = failure.body;
       final reason = body is Map ? body['code'] : null;
       if (reason == 'terms_version_changed') {
@@ -116,9 +124,9 @@ class _ClaimFormState extends State<_ClaimForm> {
           locale: Localizations.localeOf(context).languageCode,
         );
       }
-      if (!mounted) return;
+      if (!mounted || !editor.isCurrent) return;
       if (reason == 'standard_sign_in_required') {
-        standardSignInRequired = true;
+        draft.standardSignInRequired = true;
         return;
       }
       if (reason == 'invitation_account_mismatch') {
@@ -127,7 +135,7 @@ class _ClaimFormState extends State<_ClaimForm> {
         pending.review?['action'] = 'switch_account';
       }
       if (reason == 'sign_in_required') pending.review?['action'] = 'sign_in';
-      error = reason == 'terms_version_changed'
+      draft.error = reason == 'terms_version_changed'
           ? context.tr.termsChanged
           : reason == 'sign_in_required' ||
                 reason == 'invitation_account_mismatch'
@@ -138,12 +146,12 @@ class _ClaimFormState extends State<_ClaimForm> {
           ? context.tr.retry
           : context.tr.invitationInvalid;
     } catch (_) {
-      if (mounted) error = context.tr.retry;
+      if (mounted && editor.isCurrent) draft.error = context.tr.retry;
     } finally {
-      if (mounted) {
-        setState(() {
-          busy = false;
-          loading = false;
+      if (mounted && editor.isCurrent) {
+        editor.edit((draft) {
+          draft.busy = false;
+          draft.loading = false;
         });
       }
     }
@@ -155,11 +163,12 @@ class _ClaimFormState extends State<_ClaimForm> {
     final token = widget.page.token.trim();
     if (token.isEmpty) {
       await store.clear();
-      if (mounted) error = context.tr.invitationInvalid;
+      if (mounted && editor.isCurrent)
+        draft.error = context.tr.invitationInvalid;
       return;
     }
     final review = await auth.verifyInvitation(token);
-    if (!mounted || origin != auth.baseUrl) return;
+    if ((!mounted || !editor.isCurrent) || origin != auth.baseUrl) return;
     if (!const {
       'teacher',
       'guardian',
@@ -168,12 +177,13 @@ class _ClaimFormState extends State<_ClaimForm> {
       'school-ownership',
     }.contains(review['kind'])) {
       await store.clear();
-      if (mounted) error = context.tr.invitationInvalid;
+      if (mounted && editor.isCurrent)
+        draft.error = context.tr.invitationInvalid;
       return;
     }
     factor.clear();
-    secret = null;
-    contactConfirmed = false;
+    draft.secret = null;
+    draft.contactConfirmed = false;
     widget.terms.setTermsAccepted(false);
     store.token = token;
     store.routePath =
@@ -192,7 +202,8 @@ class _ClaimFormState extends State<_ClaimForm> {
     if (store.origin != auth.baseUrl ||
         (review['expiresAt'] as int) <= DateTime.now().millisecondsSinceEpoch) {
       await store.clear();
-      if (mounted) error = context.tr.invitationExpired;
+      if (mounted && editor.isCurrent)
+        draft.error = context.tr.invitationExpired;
       return;
     }
     final action = store.resumeAfterLogin && session.isAuthenticated
@@ -201,7 +212,7 @@ class _ClaimFormState extends State<_ClaimForm> {
     if (action == 'switch_account' || action == 'sign_in') {
       if (action == 'switch_account') {
         await session.signOut();
-        if (!mounted) return;
+        if (!mounted || !editor.isCurrent) return;
         if (!store.signInAfterSwitch) {
           await verify();
           return;
@@ -209,7 +220,7 @@ class _ClaimFormState extends State<_ClaimForm> {
         store.signInAfterSwitch = false;
         store.review?['action'] = 'sign_in';
       }
-      if (!mounted) return;
+      if (!mounted || !editor.isCurrent) return;
       store.resumeAfterLogin = true;
       await widget.page.onContinueToLogin();
       return;
@@ -228,16 +239,16 @@ class _ClaimFormState extends State<_ClaimForm> {
           'locale': document.locale,
           'accepted': true,
         },
-      if (secret != null) 'authenticatorCode': factor.text.trim(),
+      if (draft.secret != null) 'authenticatorCode': factor.text.trim(),
     });
-    if (!mounted) return;
+    if (!mounted || !editor.isCurrent) return;
     if (result['state'] == 'enrollment_required') {
-      secret = result['secret'] as String;
+      draft.secret = result['secret'] as String;
       return;
     }
-    accepted = result;
-    secret = null;
-    contactConfirmed = false;
+    draft.accepted = result;
+    draft.secret = null;
+    draft.contactConfirmed = false;
     factor.clear();
     await store.clear();
     if ((result['recoveryCodes'] as List?)?.isNotEmpty != true) await finish();
@@ -250,14 +261,14 @@ class _ClaimFormState extends State<_ClaimForm> {
     if (user == null || await owner.completeSignIn(user) != null) {
       throw StateError('session');
     }
-    if (!mounted) return;
+    if (!mounted || !editor.isCurrent) return;
     for (final profile in owner.availableProfiles.value) {
-      if (profile.schoolId == accepted?['schoolId'] &&
+      if (profile.schoolId == draft.accepted?['schoolId'] &&
           profile.kind == widget.page.profileKind) {
         if (await owner.selectProfile(profile) != null) {
           throw StateError('profile');
         }
-        if (mounted) await widget.page.onAccepted();
+        if (mounted && editor.isCurrent) await widget.page.onAccepted();
         return;
       }
     }
@@ -265,7 +276,7 @@ class _ClaimFormState extends State<_ClaimForm> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildEditor(BuildContext context) {
     final tr = context.tr;
     final review = pending.review;
     final kind = review?['kind'];
@@ -292,21 +303,23 @@ class _ClaimFormState extends State<_ClaimForm> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  if (error != null)
+                  if (draft.error != null)
                     Semantics(
                       liveRegion: true,
                       child: Text(
-                        error!,
+                        draft.error!,
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.error,
                         ),
                       ),
                     ),
-                  if (loading && review == null && accepted == null) ...[
+                  if (draft.loading &&
+                      review == null &&
+                      draft.accepted == null) ...[
                     const SizedBox(height: 24),
                     const Center(child: CircularProgressIndicator()),
-                  ] else if (accepted != null) ...[
-                    if (accepted?['recoveryCodes'] case final List codes
+                  ] else if (draft.accepted != null) ...[
+                    if (draft.accepted?['recoveryCodes'] case final List codes
                         when codes.isNotEmpty) ...[
                       Text(tr.saveRecoveryCodes),
                       SelectableText(codes.join('\n')),
@@ -315,22 +328,22 @@ class _ClaimFormState extends State<_ClaimForm> {
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(48, 48),
                       ),
-                      onPressed: busy ? null : () => run(finish),
+                      onPressed: draft.busy ? null : () => run(finish),
                       child: Text(tr.invitationContinue),
                     ),
-                  ] else if (standardSignInRequired) ...[
+                  ] else if (draft.standardSignInRequired) ...[
                     Text(tr.invitationStandardSignIn),
                     const SizedBox(height: 12),
                     FilledButton(
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(48, 48),
                       ),
-                      onPressed: busy
+                      onPressed: draft.busy
                           ? null
                           : () => run(() async {
                               await session.signOut();
-                              if (!mounted) return;
-                              standardSignInRequired = false;
+                              if (!mounted || !editor.isCurrent) return;
+                              draft.standardSignInRequired = false;
                               await verify();
                             }),
                       child: Text(tr.invitationSignOutSwitch),
@@ -342,7 +355,7 @@ class _ClaimFormState extends State<_ClaimForm> {
                         minimumSize: const Size(48, 48),
                       ),
                       key: const Key('invitation-retry'),
-                      onPressed: busy ? null : () => run(verify),
+                      onPressed: draft.busy ? null : () => run(verify),
                       child: Text(tr.retry),
                     ),
                     const SizedBox(height: 8),
@@ -350,7 +363,7 @@ class _ClaimFormState extends State<_ClaimForm> {
                       style: TextButton.styleFrom(
                         minimumSize: const Size(48, 48),
                       ),
-                      onPressed: busy
+                      onPressed: draft.busy
                           ? null
                           : () async {
                               await pending.clear();
@@ -404,11 +417,12 @@ class _ClaimFormState extends State<_ClaimForm> {
                           key: const Key('invitation-confirm-contact'),
                           contentPadding: EdgeInsets.zero,
                           controlAffinity: ListTileControlAffinity.leading,
-                          value: contactConfirmed,
-                          onChanged: busy
+                          value: draft.contactConfirmed,
+                          onChanged: draft.busy
                               ? null
-                              : (value) => setState(
-                                  () => contactConfirmed = value ?? false,
+                              : (value) => editor.edit(
+                                  (draft) =>
+                                      draft.contactConfirmed = value ?? false,
                                 ),
                           title: Text(
                             tr.invitationConfirmContact(
@@ -418,9 +432,9 @@ class _ClaimFormState extends State<_ClaimForm> {
                         ),
                         TermsAcceptance(controller: widget.terms),
                       ],
-                      if (secret != null) ...[
+                      if (draft.secret != null) ...[
                         Text(tr.authenticatorSetup),
-                        SelectableText(secret!),
+                        SelectableText(draft.secret!),
                         TextField(
                           controller: factor,
                           keyboardType: TextInputType.number,
@@ -434,9 +448,9 @@ class _ClaimFormState extends State<_ClaimForm> {
                           ),
                           key: const Key('auth-submit'),
                           onPressed:
-                              busy ||
+                              draft.busy ||
                                   (action == 'register' &&
-                                      (!contactConfirmed ||
+                                      (!draft.contactConfirmed ||
                                           !widget.terms.termsReady))
                               ? null
                               : () => run(confirm),

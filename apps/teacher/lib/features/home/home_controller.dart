@@ -26,12 +26,13 @@ class LiveHomeController extends LevitController {
   final LiveFamilyFeedbackController _familyFeedback;
   final LiveReportCardsController _reportCards;
   final LiveInboxController _inbox;
-  final tick = LxVar(0);
+  final _tick = LxVar(0);
+  late final tick = _tick.asReadable;
 
   @override
   void onInit() {
     super.onInit();
-    autoDispose(tick);
+
     for (final subscription in [
       _calendar.sessions.stream,
       _calendar.attendanceCompletionBySessionId.stream,
@@ -42,7 +43,7 @@ class LiveHomeController extends LevitController {
       _inbox.noticeUnreadChanges,
       _inbox.conversationUnread.stream,
     ]) {
-      autoDispose(subscription.listen((_) => tick.value++));
+      own(subscription.listen((_) => _tick.value++));
     }
   }
 

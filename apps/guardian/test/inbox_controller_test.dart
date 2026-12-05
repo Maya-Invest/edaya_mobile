@@ -1,3 +1,4 @@
+import '../../../tooling/flutter_integration/levit_fixtures.dart';
 import 'dart:async';
 
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
@@ -8,7 +9,7 @@ import 'package:edaya_guardian_v2/features/context/student_context_controller.da
 import 'package:edaya_guardian_v2/features/inbox/inbox_controller.dart';
 import 'package:edaya_shared/edaya_shared.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:levit_flutter/levit_flutter.dart';
+import 'package:levit_flutter/levit_testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Session implements AppSessionController {
@@ -106,13 +107,16 @@ void main() {
     () async {
       final session = _Session();
       final transport = _Transport();
-      final controller = InboxController(
-        session: session,
-        schoolClient: () => api.createSchoolClient(transport),
-        studentContext: _studentsFor(session, transport),
+      final controllerScope = LevitTestScope();
+      final controller = controllerScope.put(
+        () => InboxController(
+          session: session,
+          schoolClient: () => api.createSchoolClient(transport),
+          studentContext: _studentsFor(session, transport),
+        ),
       );
-      controller.onInit();
-      addTearDown(controller.onClose);
+      addTearDown(controllerScope.close);
+
       await until(() => transport.pending.length == 1);
       expect(transport.queries.single, {
         'subjectId': 'person',
@@ -133,13 +137,16 @@ void main() {
     () async {
       final session = _Session();
       final transport = _Transport();
-      final controller = InboxController(
-        session: session,
-        schoolClient: () => api.createSchoolClient(transport),
-        studentContext: _studentsFor(session, transport),
+      final controllerScope = LevitTestScope();
+      final controller = controllerScope.put(
+        () => InboxController(
+          session: session,
+          schoolClient: () => api.createSchoolClient(transport),
+          studentContext: _studentsFor(session, transport),
+        ),
       );
-      controller.onInit();
-      addTearDown(controller.onClose);
+      addTearDown(controllerScope.close);
+
       await until(() => transport.pending.length == 1);
       transport.pending[0].complete(
         List.generate(100, (i) => delivery('older-$i')),
@@ -169,15 +176,18 @@ void main() {
     () async {
       final session = _Session();
       final transport = _Transport();
-      final controller = InboxController(
-        session: session,
-        schoolClient: () => api.createSchoolClient(transport),
-        studentContext: _studentsFor(session, transport),
+      final controllerScope = LevitTestScope();
+      final controller = controllerScope.put(
+        () => InboxController(
+          session: session,
+          schoolClient: () => api.createSchoolClient(transport),
+          studentContext: _studentsFor(session, transport),
+        ),
       );
-      controller.onInit();
-      addTearDown(controller.onClose);
+      addTearDown(controllerScope.close);
+
       await until(() => transport.pending.length == 1);
-      session.grants(profile('guardian-b'));
+      session.grants.fixture = profile('guardian-b');
       await until(() => transport.pending.length == 2);
       transport.pending[1].complete([delivery('b')]);
       await until(() => controller.deliveries.value.isNotEmpty);
@@ -187,7 +197,7 @@ void main() {
       final beforeSignOut = transport.pending.length;
       final third = controller.loadInbox();
       await until(() => transport.pending.length > beforeSignOut);
-      session.user(null);
+      session.user.fixture = null;
       await until(() => controller.deliveries.value.isEmpty);
       transport.pending.last.complete([delivery('b')]);
       await third;
@@ -196,15 +206,19 @@ void main() {
   );
 
   test('another profile kind cannot issue a guardian inbox request', () async {
-    final session = _Session()..grants(profile('staff', kind: 'staff'));
+    final session = _Session()
+      ..grants.fixture = profile('staff', kind: 'staff');
     final transport = _Transport();
-    final controller = InboxController(
-      session: session,
-      schoolClient: () => api.createSchoolClient(transport),
-      studentContext: _studentsFor(session, transport),
+    final controllerScope = LevitTestScope();
+    final controller = controllerScope.put(
+      () => InboxController(
+        session: session,
+        schoolClient: () => api.createSchoolClient(transport),
+        studentContext: _studentsFor(session, transport),
+      ),
     );
-    controller.onInit();
-    addTearDown(controller.onClose);
+    addTearDown(controllerScope.close);
+
     await controller.loadInbox();
     expect(transport.queries, isEmpty);
     expect(controller.deliveries.value, isEmpty);

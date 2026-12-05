@@ -352,7 +352,9 @@ class DemoSchool {
         final selectedYear = one('academic-years', b['academicYearId']);
         final entries = <Row>[
           for (final event in (timetable['events'] as List).cast<Row>())
-            if (DateTime.parse(event['endsAt']).isBefore(SchoolClock.now()) &&
+            if (DateTime.parse(
+                  event['endsAt'],
+                ).isBefore(SchoolClock.demoDate) &&
                 (b['classSubjectId'] == null ||
                     b['classSubjectId'] == event['classSubjectId']))
               {

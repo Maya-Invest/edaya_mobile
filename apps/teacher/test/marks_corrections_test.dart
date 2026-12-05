@@ -1,4 +1,4 @@
-import 'package:levit_flutter/levit_flutter.dart';
+import 'package:levit_flutter/levit_testing.dart';
 import 'dart:async';
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
 import 'package:edaya_shared/edaya_shared.dart';
@@ -101,18 +101,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
   LiveMarksController controller(_Client client, TeacherOutboxStore store) {
-    final scope = Levit.createScope('marks-test');
-    addTearDown(scope.dispose);
-    return scope.run(
-      () => Levit.put(
-        () => LiveMarksController(
-          evaluationId: 'assessment',
-          evaluations: _Evaluations(),
-          academicYear: _Year(),
-          teacherContext: _Context(),
-          schoolClient: () => client,
-          outboxStore: store,
-        ),
+    final scope = LevitTestScope(name: 'marks-test');
+    addTearDown(scope.close);
+    return scope.put(
+      () => LiveMarksController(
+        evaluationId: 'assessment',
+        evaluations: _Evaluations(),
+        academicYear: _Year(),
+        teacherContext: _Context(),
+        schoolClient: () => client,
+        outboxStore: store,
       ),
     );
   }

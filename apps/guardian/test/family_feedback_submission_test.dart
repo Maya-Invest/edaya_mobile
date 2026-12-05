@@ -59,14 +59,13 @@ class FormProbe extends GuardianFamilyFeedbackQuestionnairePage {
   const FormProbe(this.client) : super(questionnaireArgs: args);
   final Client client;
   @override
-  GuardianFamilyFeedbackQuestionnaireController onConfigScope(
-    LevitScope scope,
-  ) => scope.put(
-    () => GuardianFamilyFeedbackQuestionnaireController(
-      questionnaireArgs: args,
-      schoolClient: () => client,
-    ),
-  );
+  void onConfigureScope(LevitScope scope) =>
+      scope.put<GuardianFamilyFeedbackQuestionnaireController>(
+        () => GuardianFamilyFeedbackQuestionnaireController(
+          questionnaireArgs: args,
+          schoolClient: () => client,
+        ),
+      );
 }
 
 void main() {
@@ -74,7 +73,7 @@ void main() {
     testWidgets(
       'receipt and retry at 200% text, previously completed = $already',
       (t) async {
-        Levit.enableAutoLinking();
+        LevitFlutter.ensureInitialized();
         await t.binding.setSurfaceSize(const Size(390, 844));
         addTearDown(() => t.binding.setSurfaceSize(null));
         final client = Client(already);

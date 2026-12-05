@@ -46,8 +46,10 @@ class _MockSessionDetailPage extends LScopedView<StoreBoundController> {
   final String sessionId;
 
   @override
-  StoreBoundController onConfigScope(LevitScope scope) {
-    return scope.put(() => StoreBoundController(scope.find<MockStore>()));
+  void onConfigureScope(LevitScope scope) {
+    scope.put<StoreBoundController>(
+      () => StoreBoundController(scope.find<MockStore>()),
+    );
   }
 
   @override
@@ -218,8 +220,8 @@ class _LiveSessionDetailPage extends LScopedView<SessionDetailController> {
   final String sessionId;
 
   @override
-  SessionDetailController onConfigScope(LevitScope scope) {
-    return scope.put(
+  void onConfigureScope(LevitScope scope) {
+    scope.put<SessionDetailController>(
       () => SessionDetailController(
         sessionId: sessionId,
         academicYear: scope.find<AcademicYearController>(),

@@ -1,3 +1,4 @@
+import '../../../tooling/flutter_integration/levit_fixtures.dart';
 import 'dart:async';
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
 import 'package:edaya_auth/edaya_auth.dart';
@@ -7,7 +8,7 @@ import 'package:edaya_teacher_v2/features/context/teacher_assignment_catalog.dar
 import 'package:edaya_teacher_v2/features/context/teacher_context_controller.dart';
 import 'package:edaya_teacher_v2/features/evaluations/family_feedback_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:levit_flutter/levit_flutter.dart';
+import 'package:levit_flutter/levit_testing.dart';
 
 class _Session extends Fake implements AppSessionController {
   @override
@@ -78,15 +79,18 @@ void main() {
     'a slower feedback summary from the previous assignment stays hidden',
     () async {
       final client = _Client(), assignments = _Assignments();
-      final controller = LiveFamilyFeedbackController(
-        session: _Session(),
-        schoolClient: () => client,
-        teacherContext: assignments,
+      final controllerScope = LevitTestScope();
+      final controller = controllerScope.put(
+        () => LiveFamilyFeedbackController(
+          session: _Session(),
+          schoolClient: () => client,
+          teacherContext: assignments,
+        ),
       );
-      controller.onInit();
-      addTearDown(controller.onClose);
+      addTearDown(controllerScope.close);
+
       final old = controller.load();
-      assignments.activeAssignmentId('second');
+      assignments.activeAssignmentId.fixture = 'second';
       final newer = controller.load();
       await Future<void>.delayed(Duration.zero);
       expect(controller.status.value, DataStatus.loading);
@@ -97,11 +101,13 @@ void main() {
       await old;
       expect(controller.results.value.map((r) => r.targetId), ['second']);
       final failed = controller.load();
+      await Future<void>.delayed(Duration.zero);
       expect(controller.status.value, DataStatus.loading);
       client.requests['second']!.completeError(StateError('Offline'));
       await failed;
       expect(controller.status.value, DataStatus.error);
       final retry = controller.load();
+      await Future<void>.delayed(Duration.zero);
       expect(controller.status.value, DataStatus.loading);
       client.requests['second']!.complete({'items': []});
       await retry;

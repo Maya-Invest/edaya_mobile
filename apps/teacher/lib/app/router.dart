@@ -88,8 +88,15 @@ GoRouter createRouter({
       ),
       GoRoute(path: '/profiles', redirect: (_, state) => _localTarget(state)),
       ShellRoute(
-        builder: (context, state, child) =>
-            WorkspaceShell(uri: state.uri, child: child),
+        builder: (context, state, child) => LWatch(() {
+          final session = context.levit.findOrNull<AppSessionController>();
+          return LScope(
+            name: 'teacher-workspace',
+            args: [session?.user.value?.id],
+            configure: session == null ? null : registerTeacherWorkspace,
+            child: WorkspaceShell(uri: state.uri, child: child),
+          );
+        }),
         routes: [
           workspaceRoute(
             path: '/home',
@@ -219,8 +226,11 @@ GoRouter createRouter({
           ),
           workspaceRoute(
             path: '/evaluations',
-            builder: (_, state) => EvaluationsPage(
-              assessmentId: state.uri.queryParameters['assessment'],
+            builder: (_, state) => _periodPage(
+              state,
+              EvaluationsPage(
+                assessmentId: state.uri.queryParameters['assessment'],
+              ),
             ),
             routes: [
               record(
@@ -267,7 +277,7 @@ GoRouter createRouter({
           ),
           workspaceRoute(
             path: '/report-cards',
-            builder: (_, _) => const BulletinsPage(),
+            builder: (_, state) => _periodPage(state, const BulletinsPage()),
             routes: [
               GoRoute(
                 path: ':classId/:periodId',
@@ -287,10 +297,10 @@ GoRouter createRouter({
                       options.firstOrNull;
                   if (own == null) return '/report-cards?notice=access';
                   await teacher.selectAssignment(own.id);
-                  scope.find<LiveEvaluationsController>().selectPeriod(
-                    s.pathParameters['periodId']!,
-                  );
-                  return own.isHomeroom ? '/report-cards' : '/evaluations';
+                  return Uri(
+                    path: own.isHomeroom ? '/report-cards' : '/evaluations',
+                    queryParameters: {'period': s.pathParameters['periodId']!},
+                  ).toString();
                 },
               ),
               GoRoute(
@@ -315,10 +325,7 @@ GoRouter createRouter({
                   if (own?.classSubjectId == null) {
                     return '/report-cards?notice=access';
                   }
-                  final evaluations = context.levit
-                      .find<LiveEvaluationsController>();
                   await teacher.selectAssignment(own!.id);
-                  evaluations.selectPeriod(s.pathParameters['periodId']!);
                   return '/evaluations/subject-comment/${s.pathParameters['classId']}/${s.pathParameters['periodId']}/${s.pathParameters['rosterId']}?subject=${own.classSubjectId}';
                 },
                 pageBuilder: (context, s) => RecordSheetPage(
@@ -375,7 +382,7 @@ GoRouter createRouter({
               record(
                 'profile',
                 (context) => context.tr.myAccount,
-                (s) => const AccountProfilePage(),
+                (s) => const WorkspacePage(child: AccountProfilePage()),
               ),
               record(
                 'settings',
@@ -427,3 +434,28 @@ String _sessionLocation(GoRouterState s, {required bool logbook}) => Uri(
   pathSegments: ['', 'session', s.pathParameters['id']!],
   queryParameters: logbook ? {'tab': 'logbook'} : null,
 ).toString();
+
+// Redirects run above the authenticated shell. Apply the requested period
+// once the destination has a workspace, including on a cold deep link.
+Widget _periodPage(GoRouterState state, Widget child) {
+  final period =
+      state.uri.queryParameters['period'] ?? state.pathParameters['periodId'];
+  if (period == null) return child;
+  return LScope(
+    name: 'report-period',
+    args: [period],
+    configure: (scope) {
+      final evaluations = scope.findOrNull<LiveEvaluationsController>();
+      final current = scope.findOrNull<WorkspaceContext>()?.capture();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (evaluations == null ||
+            evaluations.isClosed ||
+            scope.isClosing ||
+            current?.call() == false)
+          return;
+        evaluations.selectPeriod(period);
+      });
+    },
+    child: child,
+  );
+}

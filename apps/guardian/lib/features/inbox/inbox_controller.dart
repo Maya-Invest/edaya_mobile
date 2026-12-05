@@ -12,9 +12,12 @@ class InboxController extends RecipientInboxController {
        super(kind: 'guardian');
 
   final StudentContextController _students;
-  final campaigns = LxVar<List<GuardianFamilyFeedbackCampaign>>(const []);
-  final campaignsLoading = LxVar(false);
-  final campaignsError = LxVar('');
+  final _campaigns = LxVar<List<GuardianFamilyFeedbackCampaign>>(const []);
+  late final campaigns = _campaigns.asReadable;
+  final _campaignsLoading = LxVar(false);
+  late final campaignsLoading = _campaignsLoading.asReadable;
+  final _campaignsError = LxVar('');
+  late final campaignsError = _campaignsError.asReadable;
   int _generation = 0;
   GuardianPupilSelection? _selection;
 
@@ -24,15 +27,12 @@ class InboxController extends RecipientInboxController {
   @override
   void onInit() {
     super.onInit();
-    autoDispose(campaigns);
-    autoDispose(campaignsLoading);
-    autoDispose(campaignsError);
     for (final changes in [
       _students.activeStudent.stream,
       _students.isLoading.stream,
       _students.linkedStudentsResolved.stream,
     ]) {
-      autoDispose(changes.listen((_) => unawaited(refreshRelated())));
+      own(changes.listen((_) => unawaited(refreshRelated())));
     }
   }
 
@@ -40,10 +40,11 @@ class InboxController extends RecipientInboxController {
   Future<void> refreshRelated() async {
     final generation = ++_generation;
     final selection = hasRecipient ? _students.verifiedSelection : null;
-    if (_selection != selection || selection == null) campaigns(const []);
+    if (_selection != selection || selection == null)
+      _campaigns.value = const [];
     _selection = selection;
-    campaignsError('');
-    campaignsLoading(selection != null);
+    _campaignsError.value = '';
+    _campaignsLoading.value = selection != null;
     if (selection == null) return;
     bool current() =>
         !isClosed &&
@@ -55,14 +56,16 @@ class InboxController extends RecipientInboxController {
         schoolClient(),
         studentId: selection.studentId,
       );
-      if (current()) campaigns(result);
+      if (current()) _campaigns.value = result;
     } catch (error) {
       if (current()) {
-        campaigns(const []);
-        campaignsError(systemL10n().couldNotLoadInbox(error.toString()));
+        _campaigns.value = const [];
+        _campaignsError.value = systemL10n().couldNotLoadInbox(
+          error.toString(),
+        );
       }
     } finally {
-      if (current()) campaignsLoading(false);
+      if (current()) _campaignsLoading.value = false;
     }
   }
 }

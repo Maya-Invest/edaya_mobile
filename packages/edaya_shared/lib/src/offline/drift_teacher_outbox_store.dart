@@ -21,7 +21,7 @@ class DriftTeacherOutboxStore extends LevitScopeDisposable
   final TeacherOutboxDatabase _database;
 
   @override
-  void onClose() => unawaited(_database.close());
+  Future<void> onClose() => _database.close();
   Future<void>? _migration;
   TeacherOutboxContext? _context;
 

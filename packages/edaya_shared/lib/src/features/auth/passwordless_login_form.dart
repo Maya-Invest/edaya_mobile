@@ -115,7 +115,7 @@ class PasswordlessLoginForm extends StatelessWidget {
                       ? null
                       : () {
                           controller.showEmailEntry();
-                          controller.mode(LoginMode.teacherCode);
+                          controller.changeMode(LoginMode.teacherCode);
                         },
                   child: Text(context.tr.teacherQuickLogin),
                 ),
@@ -131,7 +131,7 @@ class PasswordlessLoginForm extends StatelessWidget {
                 decoration: InputDecoration(
                   labelText: context.tr.teacherQuickLabel,
                 ),
-                onChanged: (value) => controller.otp(value),
+                onChanged: (value) => controller.changeOtp(value),
               ),
               TextButton(
                 onPressed: controller.isBusy.value
@@ -184,7 +184,7 @@ class PasswordlessLoginForm extends StatelessWidget {
                       : null,
                   helperMaxLines: 3,
                 ),
-                onChanged: (value) => controller.otp(value),
+                onChanged: (value) => controller.changeOtp(value),
               ),
               const SizedBox(height: 12),
             ],

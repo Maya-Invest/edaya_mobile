@@ -1,3 +1,4 @@
+import 'package:edaya_shared/src/ui/scoped_editor.dart';
 import 'dart:async';
 
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
@@ -18,13 +19,18 @@ class BusinessPreferencesController extends LevitController {
   final SchoolClientFactory client;
   final AuthClient auth;
   final String owner;
-  final settings = LxVar<Map<String, dynamic>?>(null);
-  final error = LxVar('');
-  final busy = LxVar(false);
+  final _settings = LxVar<Map<String, dynamic>?>(null);
+  late final settings = _settings.asReadable;
+  final _error = LxVar('');
+  late final error = _error.asReadable;
+  final _busy = LxVar(false);
+  late final busy = _busy.asReadable;
 
   /// Account notification language; `null` follows each school's default.
-  final language = LxVar<String?>(null);
-  final languageLoaded = LxVar(false);
+  final _language = LxVar<String?>(null);
+  late final language = _language.asReadable;
+  final _languageLoaded = LxVar(false);
+  late final languageLoaded = _languageLoaded.asReadable;
   bool _closed = false;
   static String scopeOf(AppSessionController session) => [
     session.user.value?.id,
@@ -37,18 +43,14 @@ class BusinessPreferencesController extends LevitController {
   @override
   void onInit() {
     super.onInit();
-    autoDispose(settings);
-    autoDispose(error);
-    autoDispose(busy);
-    autoDispose(language);
-    autoDispose(languageLoaded);
+
     unawaited(load());
   }
 
   @override
-  void onClose() {
+  Future<void> onClose() async {
     _closed = true;
-    super.onClose();
+    await super.onClose();
   }
 
   String failure(Object exception) {
@@ -67,15 +69,15 @@ class BusinessPreferencesController extends LevitController {
 
   Future<void> _apply(Future<Map<String, dynamic>> Function() operation) async {
     if (!current || busy.value) return;
-    busy(true);
-    error('');
+    _busy.value = true;
+    _error.value = '';
     try {
       final result = await operation();
-      if (current) settings(result);
+      if (current) _settings.value = result;
     } on Object catch (exception) {
-      if (current) error(failure(exception));
+      if (current) _error.value = failure(exception);
     } finally {
-      if (current) busy(false);
+      if (current) _busy.value = false;
     }
   }
 
@@ -88,38 +90,38 @@ class BusinessPreferencesController extends LevitController {
       _apply(() => client().updateBusinessPreferences(patch));
 
   Future<void> loadLanguage() async {
-    final result = await _language(auth.notificationLanguage);
+    final result = await _requestLanguage(auth.notificationLanguage);
     if (!current) return;
     if (result != null) {
-      language(result.data);
-      languageLoaded(true);
+      _language.value = result.data;
+      _languageLoaded.value = true;
     }
   }
 
   /// Saves immediately; the previous choice stays selected on failure.
   Future<void> selectLanguage(String? locale) async {
     if (!current || busy.value || locale == language.value) return;
-    busy(true);
-    error('');
+    _busy.value = true;
+    _error.value = '';
     try {
-      final result = await _language(
+      final result = await _requestLanguage(
         () => auth.selectNotificationLanguage(locale),
       );
-      if (current && result != null) language(result.data);
+      if (current && result != null) _language.value = result.data;
     } finally {
-      if (current) busy(false);
+      if (current) _busy.value = false;
     }
   }
 
-  Future<AuthResult<String?>?> _language(
+  Future<AuthResult<String?>?> _requestLanguage(
     Future<AuthResult<String?>> Function() operation,
   ) async {
     try {
       final result = await operation();
       if (result.isSuccess) return result;
-      if (current) error(systemL10n().accountActionFailed);
+      if (current) _error.value = systemL10n().accountActionFailed;
     } on Object {
-      if (current) error(systemL10n().accountActionFailed);
+      if (current) _error.value = systemL10n().accountActionFailed;
     }
     return null;
   }
@@ -132,7 +134,7 @@ class BusinessPreferencesController extends LevitController {
   Future<void> confirm(String challenge, String code) async {
     if (!current) throw StateError('Profile changed');
     final updated = await client().confirmBusinessContact(challenge, code);
-    if (current) settings(updated);
+    if (current) _settings.value = updated;
   }
 }
 
@@ -148,13 +150,14 @@ class BusinessPreferencesPage
   final SchoolClientFactory client;
   final String? alternatePhone;
   @override
-  BusinessPreferencesController onConfigScope(LevitScope scope) => scope.put(
-    () => BusinessPreferencesController(
-      session,
-      client,
-      scope.find<AuthClient>(),
-    ),
-  );
+  void onConfigureScope(LevitScope scope) =>
+      scope.put<BusinessPreferencesController>(
+        () => BusinessPreferencesController(
+          session,
+          client,
+          scope.find<AuthClient>(),
+        ),
+      );
 
   @override
   Widget buildView(
@@ -394,11 +397,20 @@ class _VerifyContact extends StatefulWidget {
   State<_VerifyContact> createState() => _VerifyContactState();
 }
 
-class _VerifyContactState extends State<_VerifyContact> {
-  final input = TextEditingController();
-  String? challenge, error;
+class _VerifyContactDraft {
+  String? challenge;
+  String? error;
   String destination = '';
   bool busy = false;
+}
+
+class _VerifyContactState
+    extends ScopedEditorState<_VerifyContact, _VerifyContactDraft> {
+  @override
+  _VerifyContactDraft createDraft() => _VerifyContactDraft();
+
+  final input = TextEditingController();
+
   @override
   void dispose() {
     input.dispose();
@@ -406,45 +418,47 @@ class _VerifyContactState extends State<_VerifyContact> {
   }
 
   Future<void> submit() async {
-    if (busy || input.text.trim().isEmpty) return;
+    if (draft.busy || input.text.trim().isEmpty) return;
     final text = input.text.trim();
     final tr = context.tr;
-    setState(() {
-      busy = true;
-      error = null;
+    editor.edit((draft) {
+      draft.busy = true;
+      draft.error = null;
     });
     try {
-      if (challenge == null) {
+      if (draft.challenge == null) {
         final id = await widget.controller.start(
           widget.kind,
           text,
           tr.localeName.startsWith('en') ? 'en' : 'fr',
         );
-        if (!mounted) return;
+        if (!mounted || !editor.isCurrent) return;
         if (!widget.controller.current) {
           Navigator.of(context).pop();
           return;
         }
-        setState(() {
-          challenge = id;
-          destination = text;
+        editor.edit((draft) {
+          draft.challenge = id;
+          draft.destination = text;
           input.clear();
         });
       } else {
-        await widget.controller.confirm(challenge!, text);
-        if (mounted) Navigator.of(context).pop();
+        await widget.controller.confirm(draft.challenge!, text);
+        if (mounted && editor.isCurrent) Navigator.of(context).pop();
       }
     } on Object catch (e) {
-      if (mounted) setState(() => error = widget.controller.failure(e));
+      if (mounted && editor.isCurrent)
+        editor.edit((draft) => draft.error = widget.controller.failure(e));
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && editor.isCurrent)
+        editor.edit((draft) => draft.busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildEditor(BuildContext context) {
     final tr = context.tr;
-    final otp = challenge != null;
+    final otp = draft.challenge != null;
     final email = widget.kind == 'email';
     return AlertDialog(
       scrollable: true,
@@ -455,13 +469,15 @@ class _VerifyContactState extends State<_VerifyContact> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            otp ? tr.verificationCodeSent(destination) : tr.messagingVerifyHint,
+            otp
+                ? tr.verificationCodeSent(draft.destination)
+                : tr.messagingVerifyHint,
           ),
           TextField(
             key: ValueKey(otp),
             controller: input,
             autofocus: true,
-            enabled: !busy,
+            enabled: !draft.busy,
             keyboardType: otp
                 ? TextInputType.number
                 : email
@@ -474,7 +490,7 @@ class _VerifyContactState extends State<_VerifyContact> {
                     LengthLimitingTextInputFormatter(6),
                   ]
                 : null,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => editor.edit((draft) {}),
             onSubmitted: (_) {
               if (!otp || input.text.length == 6) submit();
             },
@@ -488,16 +504,17 @@ class _VerifyContactState extends State<_VerifyContact> {
           ),
           if (!otp && widget.alternate?.isNotEmpty == true)
             TextButton(
-              onPressed: busy
+              onPressed: draft.busy
                   ? null
-                  : () => setState(() => input.text = widget.alternate!),
+                  : () =>
+                        editor.edit((draft) => input.text = widget.alternate!),
               child: Text(tr.messagingAlternate),
             ),
-          if (error != null)
+          if (draft.error != null)
             Semantics(
               liveRegion: true,
               child: Text(
-                error!,
+                draft.error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
@@ -505,12 +522,13 @@ class _VerifyContactState extends State<_VerifyContact> {
       ),
       actions: [
         TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context),
+          onPressed: draft.busy ? null : () => Navigator.pop(context),
           child: Text(tr.cancel),
         ),
         FilledButton(
           onPressed:
-              busy || (otp ? input.text.length != 6 : input.text.trim().isEmpty)
+              draft.busy ||
+                  (otp ? input.text.length != 6 : input.text.trim().isEmpty)
               ? null
               : submit,
           child: Text(otp ? tr.verifyCode : tr.sendCodeButton),

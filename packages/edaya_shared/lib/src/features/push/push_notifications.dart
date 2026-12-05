@@ -1,3 +1,4 @@
+import 'package:levit_flutter/levit_flutter.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'dart:async';
 import '../../l10n/l10n_lookup.dart';
@@ -338,7 +339,9 @@ Future<void> handleEdayaFcmBackgroundMessage(
   if (Firebase.apps.isEmpty) {
     await Firebase.initializeApp(options: firebaseOptions);
   }
-  await AppSettingsStorage.load();
+  AppSettingsStorage.publishLanguage(
+    (await AppSettingsStorage.load()).language,
+  );
   await _ensureBackgroundLocalNotifications(notificationConfig);
   await displayEdayaPushNotification(message, notificationConfig);
 }
@@ -361,7 +364,7 @@ Future<void> edayaFcmBackgroundHandler(RemoteMessage message) async {
 // --- FCM implementation ------------------------------------------------------
 
 /// FCM push notifications with foreground display via local notifications.
-class FcmPushNotificationService
+class FcmPushNotificationService extends LevitScopeDisposable
     with WidgetsBindingObserver
     implements PushNotificationService {
   FcmPushNotificationService({
@@ -623,6 +626,9 @@ class FcmPushNotificationService
       _logRegistrationError(error);
     }
   }
+
+  @override
+  Future<void> onClose() => dispose();
 
   Future<void> dispose() async {
     _authenticatedForPush = false;

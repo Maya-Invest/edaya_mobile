@@ -1,3 +1,4 @@
+import '../../../tooling/flutter_integration/levit_fixtures.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:edaya_auth/edaya_auth.dart';
@@ -59,7 +60,7 @@ void main() {
         active: () => true,
         busy: () => false,
       );
-      addTearDown(state.close);
+      addTearDown(state.onClose);
       state.visible = false;
       await state.poll();
       expect(pulls, 0);
@@ -110,7 +111,7 @@ void main() {
         active: () => active,
         busy: () => false,
       );
-      addTearDown(state.close);
+      addTearDown(state.onClose);
       const expected =
           !bool.fromEnvironment('dart.vm.product') &&
           !bool.fromEnvironment('dart.vm.profile') &&
@@ -127,7 +128,7 @@ void main() {
       expect(await auth.testingOtpAvailable(), isTrue);
       expect(await auth.testingOtpAvailable(), isTrue);
       expect(discovery, 1);
-      state.testingAvailable(true);
+      state.testingAvailable.fixture = true;
       void challenge(
         String id, {
         String lifecycle = 'pending',
@@ -208,7 +209,7 @@ void main() {
       );
       expect(state.canReveal, isFalse);
       challenge('replacement');
-      state.testCode('123456');
+      state.testCode.fixture = '123456';
       active = false;
       state.refresh();
       expect(state.testCode.value, isEmpty);

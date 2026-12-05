@@ -1,3 +1,4 @@
+import 'package:levit_flutter/utilities.dart';
 import 'dart:async';
 import 'package:edaya_auth/edaya_auth.dart';
 import 'package:flutter/scheduler.dart';
@@ -5,7 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'package:levit_flutter/levit_flutter.dart';
 
 /// Owned by the login or linking controller for the lifetime of its route.
-class OtpDeliveryState with WidgetsBindingObserver {
+class OtpDeliveryState extends LevitController
+    with WidgetsBindingObserver, LevitTimeMixin {
   OtpDeliveryState(
     this.auth, {
     required this.active,
@@ -17,10 +19,14 @@ class OtpDeliveryState with WidgetsBindingObserver {
   final TextEditingController input;
   final ValueChanged<String> onInputChanged;
   final bool Function() active, busy;
-  final status = LxVar<OtpStatus?>(null);
-  final remaining = LxVar(0);
-  final retryable = LxVar(false);
-  final emailAvailable = LxVar(true);
+  late final _status = own(LxVar<OtpStatus?>(null));
+  late final status = _status.asReadable;
+  late final _remaining = own(LxVar(0));
+  late final remaining = _remaining.asReadable;
+  late final _retryable = own(LxVar(false));
+  late final retryable = _retryable.asReadable;
+  late final _emailAvailable = own(LxVar(true));
+  late final emailAvailable = _emailAvailable.asReadable;
   Map<String, List<String>> prefixes = {};
   List<String> eligibleMethods(String contact) {
     final normalized = contact.trim().replaceAll(RegExp(r'[ ().-]'), '');
@@ -36,15 +42,25 @@ class OtpDeliveryState with WidgetsBindingObserver {
         : methods.firstOrNull;
   }
 
-  final phoneMethods = LxVar<List<String>>([]);
-  final phoneMethod = LxVar<String?>(null);
-  final phoneAvailable = LxVar(false);
-  final teacherCodesAvailable = LxVar(false);
-  final testingAvailable = LxVar(false);
-  final testCode = LxVar('');
-  final revealing = LxVar(false);
-  final revealFailed = LxVar(false);
-  final expired = LxVar(false);
+  late final _phoneMethods = own(LxVar<List<String>>([]));
+  late final phoneMethods = _phoneMethods.asReadable;
+  void selectPhoneMethod(String? value) => _phoneMethod.value = value;
+  late final _phoneMethod = own(LxVar<String?>(null));
+  late final phoneMethod = _phoneMethod.asReadable;
+  late final _phoneAvailable = own(LxVar(false));
+  late final phoneAvailable = _phoneAvailable.asReadable;
+  late final _teacherCodesAvailable = own(LxVar(false));
+  late final teacherCodesAvailable = _teacherCodesAvailable.asReadable;
+  late final _testingAvailable = own(LxVar(false));
+  late final testingAvailable = _testingAvailable.asReadable;
+  late final _testCode = own(LxVar(''));
+  late final testCode = _testCode.asReadable;
+  late final _revealing = own(LxVar(false));
+  late final revealing = _revealing.asReadable;
+  late final _revealFailed = own(LxVar(false));
+  late final revealFailed = _revealFailed.asReadable;
+  late final _expired = own(LxVar(false));
+  late final expired = _expired.asReadable;
   int _revealGeneration = 0;
   bool _visible = true;
   bool get visible => _visible;
@@ -89,9 +105,9 @@ class OtpDeliveryState with WidgetsBindingObserver {
   void clearTestCode() {
     _revealGeneration++;
     if (isTestAutofilled(input.text)) _writeInput('');
-    testCode('');
-    revealing(false);
-    revealFailed(false);
+    _testCode.value = '';
+    _revealing.value = false;
+    _revealFailed.value = false;
   }
 
   @override
@@ -105,8 +121,8 @@ class OtpDeliveryState with WidgetsBindingObserver {
     if (challenge == null) return;
     final generation = ++_revealGeneration;
     final initialInput = input.text;
-    revealing(true);
-    revealFailed(false);
+    _revealing.value = true;
+    _revealFailed.value = false;
     try {
       final code = await auth.revealTestOtp(challenge);
       if (_closed ||
@@ -121,14 +137,15 @@ class OtpDeliveryState with WidgetsBindingObserver {
               DateTime.now().millisecondsSinceEpoch +
                   status.value!.clockOffset) {
         _writeInput(code.otp);
-        testCode(code.otp);
+        _testCode.value = code.otp;
       } else {
-        revealFailed(true);
+        _revealFailed.value = true;
       }
     } catch (_) {
-      if (!_closed && generation == _revealGeneration) revealFailed(true);
+      if (!_closed && generation == _revealGeneration)
+        _revealFailed.value = true;
     } finally {
-      if (!_closed && generation == _revealGeneration) revealing(false);
+      if (!_closed && generation == _revealGeneration) _revealing.value = false;
     }
   }
 
@@ -140,7 +157,7 @@ class OtpDeliveryState with WidgetsBindingObserver {
     try {
       final available = await auth.testingOtpAvailable();
       if (!_closed && generation == _discoveryGeneration) {
-        testingAvailable(available);
+        _testingAvailable.value = available;
       }
     } catch (_) {
       /* Normal servers do not expose testing. */
@@ -148,7 +165,6 @@ class OtpDeliveryState with WidgetsBindingObserver {
   }
 
   bool _polling = false, _closed = false;
-  Timer? _timer;
   int _ticks = 0;
   bool get canResend =>
       status.value?.canResend == true && remaining.value == 0 && !busy();
@@ -159,15 +175,14 @@ class OtpDeliveryState with WidgetsBindingObserver {
   void start() {
     WidgetsBinding.instance.addObserver(this);
     discoverMethods();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      expired(
-        status.value != null &&
-            status.value!.expiresAt <=
-                DateTime.now().millisecondsSinceEpoch +
-                    status.value!.clockOffset,
-      );
+    startInterval('timer', const Duration(seconds: 1), (_) {
+      _expired.value =
+          status.value != null &&
+          status.value!.expiresAt <=
+              DateTime.now().millisecondsSinceEpoch + status.value!.clockOffset;
       if (!canReveal || busy()) clearTestCode();
-      remaining(status.value?.secondsRemaining ?? auth.emailRetrySeconds);
+      _remaining.value =
+          status.value?.secondsRemaining ?? auth.emailRetrySeconds;
       if (!active()) return;
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       if (++_ticks % 3 == 0 &&
@@ -181,13 +196,13 @@ class OtpDeliveryState with WidgetsBindingObserver {
   /// Discover the active API's capabilities and discard outstanding discoveries.
   void discoverMethods() {
     _discoveryGeneration++;
-    phoneAvailable(false);
-    teacherCodesAvailable(false);
+    _phoneAvailable.value = false;
+    _teacherCodesAvailable.value = false;
     prefixes = {};
-    emailAvailable(true);
-    phoneMethods([]);
-    phoneMethod(null);
-    testingAvailable(false);
+    _emailAvailable.value = true;
+    _phoneMethods.value = [];
+    _phoneMethod.value = null;
+    _testingAvailable.value = false;
     unawaited(_discoverTesting());
     unawaited(loadMethods());
   }
@@ -198,16 +213,16 @@ class OtpDeliveryState with WidgetsBindingObserver {
       final options = await auth.phoneDeliveryOptions();
       if (!_closed && generation == _discoveryGeneration) {
         prefixes = options.prefixes;
-        emailAvailable(options.emailAvailable);
-        phoneMethods(options.methods);
-        phoneMethod(options.preferred);
-        phoneAvailable(options.available);
-        teacherCodesAvailable(options.teacherCodesAvailable);
+        _emailAvailable.value = options.emailAvailable;
+        _phoneMethods.value = options.methods;
+        _phoneMethod.value = options.preferred;
+        _phoneAvailable.value = options.available;
+        _teacherCodesAvailable.value = options.teacherCodesAvailable;
       }
     } catch (_) {
       if (!_closed && generation == _discoveryGeneration) {
-        phoneAvailable(false);
-        teacherCodesAvailable(false);
+        _phoneAvailable.value = false;
+        _teacherCodesAvailable.value = false;
       }
     }
   }
@@ -217,15 +232,14 @@ class OtpDeliveryState with WidgetsBindingObserver {
     if (status.value?.challenge != auth.primaryStatus?.challenge || !active()) {
       clearTestCode();
     }
-    status(auth.primaryStatus);
-    expired(
-      status.value != null &&
-          status.value!.expiresAt <=
-              DateTime.now().millisecondsSinceEpoch + status.value!.clockOffset,
-    );
+    _status.value = auth.primaryStatus;
+    _expired.value =
+        status.value != null &&
+        status.value!.expiresAt <=
+            DateTime.now().millisecondsSinceEpoch + status.value!.clockOffset;
     if (!canReveal) clearTestCode();
-    retryable(auth.canRetryOtpRequest);
-    remaining(status.value?.secondsRemaining ?? auth.emailRetrySeconds);
+    _retryable.value = auth.canRetryOtpRequest;
+    _remaining.value = status.value?.secondsRemaining ?? auth.emailRetrySeconds;
   }
 
   Future<void> poll() async {
@@ -249,23 +263,12 @@ class OtpDeliveryState with WidgetsBindingObserver {
     }
   }
 
-  void close() {
+  @override
+  Future<void> onClose() async {
     clearTestCode();
     WidgetsBinding.instance.removeObserver(this);
     _closed = true;
-    _timer?.cancel();
-    status.dispose();
-    remaining.dispose();
-    retryable.dispose();
-    phoneAvailable.dispose();
-    teacherCodesAvailable.dispose();
-    emailAvailable.dispose();
-    phoneMethods.dispose();
-    phoneMethod.dispose();
-    testingAvailable.dispose();
-    testCode.dispose();
-    revealing.dispose();
-    revealFailed.dispose();
-    expired.dispose();
+    cancelTimer('timer');
+    await super.onClose();
   }
 }

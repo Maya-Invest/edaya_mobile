@@ -266,9 +266,17 @@ Future<void> execute(List<String> args) async {
     if (name == 'quality') {
       await execute(['check']);
       await lintWorkflows();
-      await run(['dart', 'analyze'], cwd: p.join(root, 'tooling/repo'));
+      await run([
+        'dart',
+        'analyze',
+        'bin',
+        'lib',
+        'test',
+        'tool',
+      ], cwd: p.join(root, 'tooling/repo'));
       await run(['dart', 'analyze', 'packages/edaya_api_client/tool']);
       await run(['dart', 'run', 'melos', 'run', 'analyze']);
+      await run(['dart', 'run', 'edaya_repo:levit_check']);
       await stagingSmoke(validateRunner: true);
       return;
     }

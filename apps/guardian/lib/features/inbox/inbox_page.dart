@@ -30,8 +30,10 @@ class _MockInboxPage extends LScopedView<StoreBoundController> {
   const _MockInboxPage();
 
   @override
-  StoreBoundController onConfigScope(LevitScope scope) {
-    return scope.put(() => StoreBoundController(scope.find<MockStore>()));
+  void onConfigureScope(LevitScope scope) {
+    scope.put<StoreBoundController>(
+      () => StoreBoundController(scope.find<MockStore>()),
+    );
   }
 
   @override
@@ -141,8 +143,8 @@ class _LiveInboxPage extends LScopedView<InboxController> {
   const _LiveInboxPage();
 
   @override
-  InboxController onConfigScope(LevitScope scope) {
-    return scope.put(
+  void onConfigureScope(LevitScope scope) {
+    scope.put<InboxController>(
       () => InboxController(
         session: scope.find<AppSessionController>(),
         schoolClient: scope.find<SchoolClientFactory>(),

@@ -86,30 +86,33 @@ class LiveEvaluationsController extends LevitController
   final AcademicYearController _academicYear;
   final SchoolClientFactory _schoolClient;
 
-  final evaluations = LxVar<List<LiveEvaluationSummary>>(const []);
-  final periods = LxVar<List<Map<String, dynamic>>>(const []);
-  final selectedPeriodId = LxVar<String?>(null);
-  final classSubjects = LxVar<List<ClassSubjectOption>>(const []);
-  final errorMessage = LxVar('');
-  final selectedEvaluationId = LxVar<String?>(null);
+  final _evaluations = LxVar<List<LiveEvaluationSummary>>(const []);
+  late final evaluations = _evaluations.asReadable;
+  final _periods = LxVar<List<Map<String, dynamic>>>(const []);
+  late final periods = _periods.asReadable;
+  final _selectedPeriodId = LxVar<String?>(null);
+  late final selectedPeriodId = _selectedPeriodId.asReadable;
+  final _classSubjects = LxVar<List<ClassSubjectOption>>(const []);
+  late final classSubjects = _classSubjects.asReadable;
+  final _errorMessage = LxVar('');
+  late final errorMessage = _errorMessage.asReadable;
+  final _selectedEvaluationId = LxVar<String?>(null);
+  late final selectedEvaluationId = _selectedEvaluationId.asReadable;
+  void changeSelectedEvaluationId(String? next) =>
+      _selectedEvaluationId.value = next;
   String? _contextKey;
 
   @override
   void onInit() {
     super.onInit();
-    autoDispose(evaluations);
-    autoDispose(selectedEvaluationId);
-    autoDispose(periods);
-    autoDispose(selectedPeriodId);
-    autoDispose(classSubjects);
-    autoDispose(errorMessage);
+
     for (final subscription in [
       _teacherContext.assignedClasses.stream,
       _teacherContext.activeAssignmentId.stream,
       _teacherContext.taughtClassSubjectIds.stream,
       _academicYear.selectedYearId.stream,
     ]) {
-      autoDispose(subscription.listen((_) => unawaited(reload())));
+      own(subscription.listen((_) => unawaited(reload())));
     }
     unawaited(reload());
   }
@@ -140,8 +143,8 @@ class LiveEvaluationsController extends LevitController
   }
 
   void selectPeriod(String periodId) {
-    selectedEvaluationId(null);
-    selectedPeriodId(periodId);
+    _selectedEvaluationId.value = null;
+    _selectedPeriodId.value = periodId;
     unawaited(loadEvaluations());
   }
 
@@ -150,8 +153,8 @@ class LiveEvaluationsController extends LevitController
         '${_teacherContext.selection?.schoolId}/${_teacherContext.activeAssignmentId.value}';
     if (_contextKey != key) {
       _contextKey = key;
-      selectedEvaluationId(null);
-      evaluations(const []);
+      _selectedEvaluationId.value = null;
+      _evaluations.value = const [];
     }
     await loadPeriods();
     await loadClassSubjects();
@@ -164,8 +167,8 @@ class LiveEvaluationsController extends LevitController
     if (stale()) return;
     final yearId = _academicYear.selectedYearId.value;
     if (yearId == null) {
-      periods(const []);
-      selectedPeriodId(null);
+      _periods.value = const [];
+      _selectedPeriodId.value = null;
       return;
     }
     try {
@@ -175,15 +178,18 @@ class LiveEvaluationsController extends LevitController
         ),
       );
       if (stale()) return;
-      periods(rows);
+      _periods.value = rows;
       final currentId = selectedPeriodId.value;
       if (currentId == null || !rows.any((row) => row['id'] == currentId)) {
-        selectedPeriodId(currentAcademicPeriodId(rows));
+        _selectedPeriodId.value = currentAcademicPeriodId(
+          rows,
+          onDate: SchoolClock.of(this.scope).read(),
+        );
       }
     } on Object {
       if (stale()) return;
-      periods(const []);
-      selectedPeriodId(null);
+      _periods.value = const [];
+      _selectedPeriodId.value = null;
     }
   }
 
@@ -194,7 +200,7 @@ class LiveEvaluationsController extends LevitController
     final selected = _teacherContext.activeAssignment?.classSubjectId;
     final taughtIds = selected == null ? <String>{} : {selected};
     if (taughtIds.isEmpty) {
-      classSubjects(const []);
+      _classSubjects.value = const [];
       return;
     }
     try {
@@ -234,10 +240,10 @@ class LiveEvaluationsController extends LevitController
           label: '$classLabel · $subjectName',
         );
       }).toList()..sort((a, b) => a.label.compareTo(b.label));
-      classSubjects(options);
+      _classSubjects.value = options;
     } on Object {
       if (stale()) return;
-      classSubjects(const []);
+      _classSubjects.value = const [];
     }
   }
 
@@ -258,12 +264,12 @@ class LiveEvaluationsController extends LevitController
         taughtSubjectIds.isEmpty ||
         classGroupIds.isEmpty ||
         periodId == null) {
-      evaluations(const []);
+      _evaluations.value = const [];
       return;
     }
 
-    errorMessage('');
-    await runTask(() async {
+    _errorMessage.value = '';
+    await runLatestOrNull('loadEvaluations', (task) async {
       try {
         final client = _schoolClient();
         final classLabelById = {
@@ -273,6 +279,7 @@ class LiveEvaluationsController extends LevitController
         final classSubjectRows = await client.classSubjects.list(
           entitiesByIds(taughtSubjectIds.toList()),
         );
+        task.throwIfCancelled();
         if (stale()) return;
         final subjectIds = classSubjectRows
             .map((row) => row['subjectId'] as String?)
@@ -282,6 +289,7 @@ class LiveEvaluationsController extends LevitController
         final subjectRows = subjectIds.isEmpty
             ? <Map<String, dynamic>>[]
             : await client.subjects.list(entitiesByIds(subjectIds));
+        task.throwIfCancelled();
         if (stale()) return;
         final subjectNameById = {
           for (final subject in subjectRows)
@@ -300,6 +308,7 @@ class LiveEvaluationsController extends LevitController
           final assessmentRows = await client.assessments.list(
             assessmentsForClassSubjectPeriod(classSubjectId, periodId),
           );
+          task.throwIfCancelled();
           if (stale()) return;
           if (assessmentRows.isEmpty) {
             continue;
@@ -309,6 +318,7 @@ class LiveEvaluationsController extends LevitController
             final enrollmentRows = await client.enrollments.list(
               activeEnrollmentsForClass(classGroupId, academicYearId: yearId),
             );
+            task.throwIfCancelled();
             if (stale()) return;
             totalStudents = enrollmentRows.length;
             enrollmentCountByClass[classGroupId] = totalStudents;
@@ -319,6 +329,7 @@ class LiveEvaluationsController extends LevitController
           final allResults = await client.assessmentResults.list(
             resultsForAssessments(assessmentIds),
           );
+          task.throwIfCancelled();
           if (stale()) return;
           final gradedByAssessment = <String, int>{};
           for (final result in allResults) {
@@ -362,27 +373,27 @@ class LiveEvaluationsController extends LevitController
           }
         }
         if (stale()) return;
-        evaluations(summaries);
+        _evaluations.value = summaries;
       } on api.ApiError catch (error) {
         if (stale()) return;
-        errorMessage(systemL10n().couldNotLoadEvaluations('$error'));
-        evaluations(const []);
+        _errorMessage.value = systemL10n().couldNotLoadEvaluations('$error');
+        _evaluations.value = const [];
       } on Object catch (error) {
         if (stale()) return;
-        errorMessage(systemL10n().couldNotLoadEvaluations('$error'));
-        evaluations(const []);
+        _errorMessage.value = systemL10n().couldNotLoadEvaluations('$error');
+        _evaluations.value = const [];
       }
     });
   }
 
   void patchGradedCount(String evaluationId, int gradedCount) {
-    evaluations([
+    _evaluations.value = [
       for (final item in evaluations.value)
         if (item.id == evaluationId)
           item.copyWith(gradedCount: gradedCount)
         else
           item,
-    ]);
+    ];
   }
 
   Future<String?> createEvaluation({
@@ -421,7 +432,7 @@ class LiveEvaluationsController extends LevitController
       );
       selectPeriod(periodId);
       await loadEvaluations();
-      selectedEvaluationId(createdId);
+      _selectedEvaluationId.value = createdId;
       return null;
     } on Object catch (error) {
       return systemL10n().couldNotCreateEvaluation('$error');
@@ -441,12 +452,12 @@ class LiveEvaluationsController extends LevitController
           title: systemL10n().duplicateTitle(evaluation.title),
           maxScore: evaluation.maxScore,
           kind: source['kind'] as String? ?? 'quiz',
-          assessmentDate: SchoolClock.now(),
+          assessmentDate: SchoolClock.of(scope).read(),
           coefficient: (source['coefficient'] as num?)?.toDouble() ?? 1,
         ),
       );
       await loadEvaluations();
-      selectedEvaluationId(createdId);
+      _selectedEvaluationId.value = createdId;
       return null;
     } on Object catch (error) {
       return systemL10n().couldNotCreateEvaluation('$error');

@@ -1,3 +1,4 @@
+import 'package:edaya_shared/src/ui/scoped_editor.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -34,7 +35,16 @@ class ProfilePhotoCropPage extends StatefulWidget {
   State<ProfilePhotoCropPage> createState() => _ProfilePhotoCropPageState();
 }
 
-class _ProfilePhotoCropPageState extends State<ProfilePhotoCropPage> {
+class _ProfilePhotoCropPageDraft {
+  var busy = false;
+}
+
+class _ProfilePhotoCropPageState
+    extends
+        ScopedEditorState<ProfilePhotoCropPage, _ProfilePhotoCropPageDraft> {
+  @override
+  _ProfilePhotoCropPageDraft createDraft() => _ProfilePhotoCropPageDraft();
+
   String _limit(BuildContext context) {
     final bytes = widget.maxBytes;
     final french = context.tr.localeName == 'fr';
@@ -49,24 +59,23 @@ class _ProfilePhotoCropPageState extends State<ProfilePhotoCropPage> {
   }
 
   var _turns = 0;
-  var _busy = false;
 
   Future<void> _confirm() async {
-    if (_busy) {
+    if (draft.busy) {
       return;
     }
-    setState(() => _busy = true);
+    editor.edit((draft) => draft.busy = true);
     try {
       final encoded = encodeProfilePhotoJpeg(
         widget.source,
         rotationTurns: _turns,
         maxBytes: widget.maxBytes,
       );
-      if (mounted) {
+      if (mounted && editor.isCurrent) {
         Navigator.of(context).pop(encoded);
       }
     } on ProfilePhotoTooLargeException {
-      if (mounted) {
+      if (mounted && editor.isCurrent) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(context.tr.profilePhotoTooLarge(_limit(context))),
@@ -74,14 +83,14 @@ class _ProfilePhotoCropPageState extends State<ProfilePhotoCropPage> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _busy = false);
+      if (mounted && editor.isCurrent) {
+        editor.edit((draft) => draft.busy = false);
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildEditor(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(context.tr.profilePhotoCropTitle)),
       body: Padding(
@@ -110,19 +119,19 @@ class _ProfilePhotoCropPageState extends State<ProfilePhotoCropPage> {
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: _busy
+              onPressed: draft.busy
                   ? null
-                  : () => setState(() => _turns = (_turns + 1) % 4),
+                  : () => editor.edit((draft) => _turns = (_turns + 1) % 4),
               icon: const Icon(Icons.rotate_right),
               label: Text(context.tr.profilePhotoRotate),
             ),
             const SizedBox(height: 16),
             FilledButton(
-              onPressed: _busy ? null : _confirm,
+              onPressed: draft.busy ? null : _confirm,
               style: FilledButton.styleFrom(
                 minimumSize: const Size(double.infinity, 52),
               ),
-              child: _busy
+              child: draft.busy
                   ? const SizedBox(
                       width: 22,
                       height: 22,

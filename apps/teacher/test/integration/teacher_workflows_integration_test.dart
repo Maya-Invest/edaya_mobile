@@ -50,8 +50,7 @@ class _RegisterTransport extends SwitchableTransport {
         request.url.path.endsWith('/daily-attendance-status')) {
       statusClasses.add(request.url.queryParameters['classGroupId']);
     }
-    if (request.url.path.endsWith('/get-attendance-call'))
-      detailReads++;
+    if (request.url.path.endsWith('/get-attendance-call')) detailReads++;
     return super.send(request);
   }
 }
@@ -235,7 +234,7 @@ Future<List<double?>> harnessMarks(
 
 Future<void> main() async {
   LiveApiWidgetTestBinding();
-  Levit.enableAutoLinking();
+  LevitFlutter.ensureInitialized();
   await initializeDateFormatting('fr_FR');
   final skip = await resolveIntegrationSkipReason();
   if (skip != null) {
@@ -537,12 +536,9 @@ Future<void> main() async {
         isEmpty,
       );
       await tapPageAction(tester, 'Terminer l’appel');
-      final call = await baseline.schoolClient.runQuery(
-        'get-attendance-call',
-        {
-          'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
-        },
-      );
+      final call = await baseline.schoolClient.runQuery('get-attendance-call', {
+        'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
+      });
       final roster = call['students'] as List;
       final rows = await persisted(
         tester,
@@ -1153,7 +1149,11 @@ Future<void> main() async {
     (tester) async {
       final title = 'UI evaluation ${DateTime.now().microsecondsSinceEpoch}';
       await mount(tester, '/evaluations');
-      final evaluations = harness.scope.find<LiveEvaluationsController>();
+      await until(tester, find.byType(WorkspaceShell));
+      final evaluations = tester
+          .element(find.byType(WorkspaceShell).first)
+          .levit
+          .find<LiveEvaluationsController>();
       await persisted(
         tester,
         () async =>
@@ -1349,7 +1349,10 @@ Future<void> main() async {
       final other = tc.assignments.value.firstWhere(
         (a) => a.classGroupId != initial.classGroupId,
       );
-      final calendar = harness.scope.find<LiveCalendarController>();
+      final calendar = tester
+          .element(find.byType(WorkspaceShell).first)
+          .levit
+          .find<LiveCalendarController>();
       final delayedRead = Completer<void>();
       transport.holdNext = delayedRead;
       final oldRequest = calendar.loadCalendarData();
@@ -1657,12 +1660,9 @@ Future<void> main() async {
       harness.connections = connections.stream;
       final lesson = await lessonFixture();
       final id = lesson['id'] as String;
-      final call = await baseline.schoolClient.runQuery(
-        'get-attendance-call',
-        {
-          'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
-        },
-      );
+      final call = await baseline.schoolClient.runQuery('get-attendance-call', {
+        'occurrence': {'kind': 'lesson', 'lessonSessionId': id},
+      });
       final roster = call['students'] as List;
       await mount(tester, '/session/$id/attendance');
       await until(tester, find.byType(AttendanceStatusPicker));
@@ -1834,7 +1834,11 @@ Future<void> main() async {
         'endsAt': starts.add(const Duration(hours: 1)).toIso8601String(),
       });
       await mount(tester, '/evaluations');
-      final evaluations = harness.scope.find<LiveEvaluationsController>();
+      await until(tester, find.byType(WorkspaceShell));
+      final evaluations = tester
+          .element(find.byType(WorkspaceShell).first)
+          .levit
+          .find<LiveEvaluationsController>();
       await persisted(
         tester,
         () async =>

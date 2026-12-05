@@ -32,13 +32,13 @@ class _GradebookMarksState extends State<GradebookMarksView> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     router = GoRouter.maybeOf(context);
-    if (router != null) workspaceChangeGuards[router!] = leave;
+    if (router != null) WorkspaceNavigation.of(router!).change = leave;
   }
 
   @override
   void dispose() {
-    if (router != null && workspaceChangeGuards[router!] == leave) {
-      workspaceChangeGuards[router!] = null;
+    if (router != null && WorkspaceNavigation.of(router!).change == leave) {
+      WorkspaceNavigation.of(router!).change = null;
     }
     super.dispose();
   }
@@ -57,7 +57,7 @@ class _GradebookMarksState extends State<GradebookMarksView> {
 
   Future<bool> _askLeave() async {
     final tr = context.tr;
-    final action = await showDialog<String>(
+    final action = await showLevitDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: Text(tr.gradebookUnsaved),

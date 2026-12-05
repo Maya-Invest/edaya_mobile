@@ -29,7 +29,7 @@ Future<void> until(WidgetTester tester, Finder finder) async {
 
 Future<void> main() async {
   LiveApiWidgetTestBinding();
-  Levit.enableAutoLinking();
+  LevitFlutter.ensureInitialized();
   await initializeDateFormatting('fr_FR');
   final skip = await resolveIntegrationSkipReason();
   if (skip != null) {

@@ -29,7 +29,7 @@ import 'support/design_review_environment.dart';
 
 Future<void> main() async {
   LiveApiWidgetTestBinding();
-  Levit.enableAutoLinking();
+  LevitFlutter.ensureInitialized();
   tz.initializeTimeZones();
   final skip = await resolveIntegrationSkipReason();
   if (skip != null) {

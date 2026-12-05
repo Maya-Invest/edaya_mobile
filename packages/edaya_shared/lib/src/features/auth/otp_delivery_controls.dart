@@ -103,7 +103,7 @@ class OtpMethodPicker extends StatelessWidget {
             child: Text(method == 'sms' ? 'SMS' : 'WhatsApp'),
           ),
       ],
-      onChanged: state.busy() ? null : (value) => state.phoneMethod(value),
+      onChanged: state.busy() ? null : state.selectPhoneMethod,
     );
   });
 }

@@ -109,26 +109,34 @@ class ChildPicker extends StatefulWidget {
   State<ChildPicker> createState() => _ChildPickerState();
 }
 
-class _ChildPickerState extends State<ChildPicker> {
-  final _reads = <(String?, String, String), Future<ChildSchoolChoices>>{};
+class _ChildPickerDraft {
+  final reads = <(String?, String, String), Future<ChildSchoolChoices>>{};
   bool busy = false;
   String? error;
   final expanded = <String>{};
   final selectedYears = <String, String>{};
+}
+
+class _ChildPickerState
+    extends ScopedEditorState<ChildPicker, _ChildPickerDraft> {
+  @override
+  bool get boundToSelection => false;
+  @override
+  _ChildPickerDraft createDraft() => _ChildPickerDraft();
 
   Future<void> select(
     ChildSchoolChoices group,
     LinkedStudent child, {
     String? yearId,
   }) async {
-    if (busy) return;
+    if (draft.busy) return;
     final session = context.levit.find<AppSessionController>();
     final students = context.levit.find<StudentContextController>();
     final account = session.user.value?.id;
     if (account != group.data?.accountId) return;
-    setState(() {
-      busy = true;
-      error = null;
+    editor.edit((draft) {
+      draft.busy = true;
+      draft.error = null;
     });
     students.beginSwitch();
     try {
@@ -151,12 +159,12 @@ class _ChildPickerState extends State<ChildPicker> {
       if (students.activeStudentId != child.id) {
         throw StateError('Selection unavailable');
       }
-      if (mounted) context.go(_returnPath(context));
+      if (mounted && editor.isCurrent) context.go(_returnPath(context));
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          busy = false;
-          error = words(
+      if (mounted && editor.isCurrent) {
+        editor.edit((draft) {
+          draft.busy = false;
+          draft.error = words(
             context,
             'Impossible de sélectionner cet enfant. Réessayez.',
             'Unable to select this child. Try again.',
@@ -167,7 +175,7 @@ class _ChildPickerState extends State<ChildPicker> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildEditor(BuildContext context) {
     if (!prototypeIsLive(context)) {
       final store = context.levit.find<MockStore>();
       return ListView(
@@ -209,29 +217,29 @@ class _ChildPickerState extends State<ChildPicker> {
       final account = session.user.value?.id;
       final profiles = _guardianProfiles(session);
       final keys = {for (final p in profiles) (account, p.schoolId, p.actorId)};
-      _reads.removeWhere((key, _) => !keys.contains(key));
+      draft.reads.removeWhere((key, _) => !keys.contains(key));
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (busy) const LinearProgressIndicator(),
-          if (error != null)
+          if (draft.busy) const LinearProgressIndicator(),
+          if (draft.error != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: Text(
-                error!,
+                draft.error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
           for (final profile in profiles)
-            FutureBuilder<ChildSchoolChoices>(
+            ScopedResult<ChildSchoolChoices>(
               key: ValueKey((account, profile.schoolId, profile.actorId)),
-              future: _reads.putIfAbsent((
+              future: draft.reads.putIfAbsent((
                 account,
                 profile.schoolId,
                 profile.actorId,
               ), () => _loadSchoolChoice(auth, profile, account)),
               builder: (context, snapshot) {
-                final group = snapshot.data;
+                final group = snapshot.valueOrNull;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -240,14 +248,14 @@ class _ChildPickerState extends State<ChildPicker> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 12),
-                    if (snapshot.connectionState != ConnectionState.done)
+                    if (snapshot.isLoading)
                       const LinearProgressIndicator()
                     else if (group?.data == null)
                       TextButton.icon(
-                        onPressed: busy
+                        onPressed: draft.busy
                             ? null
-                            : () => setState(() {
-                                _reads.remove((
+                            : () => editor.edit((draft) {
+                                draft.reads.remove((
                                   account,
                                   profile.schoolId,
                                   profile.actorId,
@@ -264,8 +272,7 @@ class _ChildPickerState extends State<ChildPicker> {
                           'No linked children',
                         ),
                       ),
-                    if (group != null &&
-                        snapshot.connectionState == ConnectionState.done)
+                    if (group != null && !snapshot.isLoading)
                       for (final child in group.children)
                         Builder(
                           builder: (context) {
@@ -283,7 +290,7 @@ class _ChildPickerState extends State<ChildPicker> {
                                 session.schoolIdHeader == profile.schoolId &&
                                 session.actorIdHeader == profile.actorId;
                             final selected =
-                                selectedYears[key] ??
+                                draft.selectedYears[key] ??
                                 (active &&
                                         years.any(
                                           (y) =>
@@ -292,7 +299,8 @@ class _ChildPickerState extends State<ChildPicker> {
                                     ? current.activeYearId
                                     : defaultPupilYear(years));
                             final open =
-                                expanded.contains(key) && years.length > 1;
+                                draft.expanded.contains(key) &&
+                                years.length > 1;
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: SurfaceCard(
@@ -329,12 +337,12 @@ class _ChildPickerState extends State<ChildPicker> {
                                               ].whereType<String>().join(' · '),
                                       ),
                                       selected: active,
-                                      onTap: busy
+                                      onTap: draft.busy
                                           ? null
                                           : years.length > 1
-                                          ? () => setState(() {
-                                              if (!expanded.add(key)) {
-                                                expanded.remove(key);
+                                          ? () => editor.edit((draft) {
+                                              if (!draft.expanded.add(key)) {
+                                                draft.expanded.remove(key);
                                               }
                                             })
                                           : () => select(
@@ -351,11 +359,15 @@ class _ChildPickerState extends State<ChildPicker> {
                                                 'Choisir une année scolaire',
                                                 'Choose a school year',
                                               ),
-                                              onPressed: busy
+                                              onPressed: draft.busy
                                                   ? null
-                                                  : () => setState(() {
-                                                      if (!expanded.add(key)) {
-                                                        expanded.remove(key);
+                                                  : () => editor.edit((draft) {
+                                                      if (!draft.expanded.add(
+                                                        key,
+                                                      )) {
+                                                        draft.expanded.remove(
+                                                          key,
+                                                        );
                                                       }
                                                     }),
                                               icon: Icon(
@@ -400,13 +412,13 @@ class _ChildPickerState extends State<ChildPicker> {
                                                     ),
                                                   ),
                                               ],
-                                              onChanged: busy
+                                              onChanged: draft.busy
                                                   ? null
                                                   : (id) {
                                                       if (id != null) {
-                                                        setState(
-                                                          () =>
-                                                              selectedYears[key] =
+                                                        editor.edit(
+                                                          (draft) =>
+                                                              draft.selectedYears[key] =
                                                                   id,
                                                         );
                                                       }
@@ -414,7 +426,7 @@ class _ChildPickerState extends State<ChildPicker> {
                                             ),
                                             const SizedBox(height: 8),
                                             FilledButton(
-                                              onPressed: busy
+                                              onPressed: draft.busy
                                                   ? null
                                                   : () => select(
                                                       group,

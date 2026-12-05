@@ -5,6 +5,10 @@ import 'package:levit_flutter/levit_flutter.dart';
 import '../config/api_base_url_config.dart';
 import '../demo/demo_store.dart';
 import '../demo/demo_transport.dart';
+import '../demo/demo_document.dart';
+import 'package:go_router/go_router.dart';
+
+import 'workspace_context.dart';
 
 typedef SchoolClientFactory = api.SchoolClient Function();
 
@@ -16,6 +20,8 @@ bool canIssueSchoolAccessToken(AuthClient authClient) =>
 
 api.SchoolClient createEdayaSchoolClient(
   AuthClient authClient, {
+  bool Function()? isCurrent,
+  Future<void> Function(String asset, String title)? openDocument,
   String? Function()? getAcademicYearId,
   String? Function()? getActorKind,
   String? Function()? getActorId,
@@ -27,6 +33,7 @@ api.SchoolClient createEdayaSchoolClient(
     return DemoSchoolClient(
       decorateTransport?.call(local) ?? local,
       authClient.store,
+      openDocument: openDocument,
     );
   }
   final transport = api.HttpTransport(
@@ -37,7 +44,10 @@ api.SchoolClient createEdayaSchoolClient(
       if (!canIssueSchoolAccessToken(authClient)) {
         return null;
       }
-      return authClient.getAccessToken(resource: resource);
+      if (isCurrent?.call() == false) throw StaleWorkspace();
+      final token = await authClient.getAccessToken(resource: resource);
+      if (isCurrent?.call() == false) throw StaleWorkspace();
+      return token;
     },
     invalidateAccessToken: authClient.invalidateAccessToken,
     getAcademicYearId: getAcademicYearId,
@@ -61,15 +71,30 @@ void registerSchoolClientFactory(
   api.Transport Function(api.Transport)? decorateTransport,
 }) {
   scope.put<SchoolClientFactory>(
-    () =>
-        () => createEdayaSchoolClient(
-          scope.find<AuthClient>(),
-          getAcademicYearId: getAcademicYearId,
-          getActorKind: getActorKind,
-          getActorId: getActorId,
-          getSchoolId: getSchoolId,
-          decorateTransport: decorateTransport,
-        ),
-    permanent: true,
+    () => () {
+      final current = scope.findOrNull<WorkspaceContext>()?.capture();
+      final year = getAcademicYearId();
+      final kind = getActorKind?.call();
+      final actor = getActorId?.call();
+      final school = getSchoolId?.call();
+      bool valid() =>
+          !scope.isClosing && !scope.isDisposed && (current?.call() ?? true);
+      return createEdayaSchoolClient(
+        scope.find<AuthClient>(),
+        isCurrent: valid,
+        openDocument: (asset, title) async {
+          if (!valid()) return;
+          await showDemoDocument(scope.find<GoRouter>(), asset, title);
+        },
+        getAcademicYearId: () => year,
+        getActorKind: () => kind,
+        getActorId: () => actor,
+        getSchoolId: () => school,
+        decorateTransport: (transport) {
+          final guarded = WorkspaceTransport(transport, valid);
+          return decorateTransport?.call(guarded) ?? guarded;
+        },
+      );
+    },
   );
 }

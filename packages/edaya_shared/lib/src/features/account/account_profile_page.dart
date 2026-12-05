@@ -45,8 +45,8 @@ class AccountProfilePage extends LScopedView<AccountProfileController> {
   final VoidCallback? onClose;
 
   @override
-  AccountProfileController onConfigScope(LevitScope scope) {
-    return scope.put(
+  void onConfigureScope(LevitScope scope) {
+    scope.put<AccountProfileController>(
       () => AccountProfileController(
         session: session,
         schoolClient: schoolClient,
@@ -80,7 +80,7 @@ class AccountProfilePage extends LScopedView<AccountProfileController> {
           if (didPop || controller.isSaving.value) return;
           final discard =
               await (confirmDiscard?.call(context) ??
-                  showDialog<bool>(
+                  showLevitDialog<bool>(
                     context: context,
                     builder: (dialogContext) => AlertDialog(
                       title: Text(context.tr.guardianDiscardChanges),
@@ -296,21 +296,22 @@ class _ProfileForm extends StatelessWidget {
               value: controller.emailNotificationsEnabled.value,
               onChanged: controller.isSaving.value
                   ? null
-                  : (value) => controller.emailNotificationsEnabled(value),
+                  : (value) =>
+                        controller.changeEmailNotificationsEnabled(value),
             ),
             SwitchListTile(
               title: Text(context.tr.guardianSmsNotifications),
               value: controller.smsNotificationsEnabled.value,
               onChanged: controller.isSaving.value
                   ? null
-                  : (value) => controller.smsNotificationsEnabled(value),
+                  : (value) => controller.changeSmsNotificationsEnabled(value),
             ),
             SwitchListTile(
               title: Text(context.tr.guardianPushNotifications),
               value: controller.pushNotificationsEnabled.value,
               onChanged: controller.isSaving.value
                   ? null
-                  : (value) => controller.pushNotificationsEnabled(value),
+                  : (value) => controller.changePushNotificationsEnabled(value),
             ),
           ],
         ],

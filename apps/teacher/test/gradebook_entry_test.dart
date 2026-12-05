@@ -1,7 +1,8 @@
+import '../../../tooling/flutter_integration/levit_fixtures.dart';
 import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:edaya_teacher_v2/app/workspace_navigation.dart';
-import 'package:levit_flutter/levit_flutter.dart';
+import 'package:levit_flutter/levit_testing.dart';
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
 import 'package:edaya_shared/edaya_shared.dart';
 import 'package:edaya_teacher_v2/features/context/academic_year_controller.dart';
@@ -98,21 +99,19 @@ Future<LiveMarksController> _make(
   TeacherOutboxStore store,
 ) async {
   final evaluations = _Evaluations();
-  final scope = Levit.createScope('gradebook-test');
-  addTearDown(scope.dispose);
-  final c = scope.run(
-    () => Levit.put(
-      () => LiveMarksController(
-        evaluationId: 'a',
-        evaluations: evaluations,
-        academicYear: _Year(),
-        teacherContext: _Teacher(),
-        schoolClient: () => client,
-        outboxStore: store,
-      ),
+  final scope = LevitTestScope(name: 'gradebook-test');
+  addTearDown(scope.close);
+  final c = scope.put(
+    () => LiveMarksController(
+      evaluationId: 'a',
+      evaluations: evaluations,
+      academicYear: _Year(),
+      teacherContext: _Teacher(),
+      schoolClient: () => client,
+      outboxStore: store,
     ),
   );
-  c.evaluation(evaluations.evaluationById('a'));
+  c.evaluation.fixture = evaluations.evaluationById('a');
   await c.load();
   return c;
 }
@@ -307,28 +306,26 @@ void main() {
     () async {
       final client = _Client();
       final c = await _make(client, InMemoryTeacherOutboxStore());
-      c.gradingPolicy(
-        GradingPolicyView({
-          'revision': 2,
-          'mode': 'mention-first',
-          'status': 'completed',
-          'scale': {
-            'id': 'scale',
-            'maxScore': 4,
-            'decimalPlaces': 2,
-            'ranges': [
-              {
-                'id': 'good',
-                'letter': 'B',
-                'interpretation': 'Good',
-                'minScore': 0,
-                'maxScore': 4,
-                'gpaValue': 3,
-              },
-            ],
-          },
-        }),
-      );
+      c.gradingPolicy.fixture = GradingPolicyView({
+        'revision': 2,
+        'mode': 'mention-first',
+        'status': 'completed',
+        'scale': {
+          'id': 'scale',
+          'maxScore': 4,
+          'decimalPlaces': 2,
+          'ranges': [
+            {
+              'id': 'good',
+              'letter': 'B',
+              'interpretation': 'Good',
+              'minScore': 0,
+              'maxScore': 4,
+              'gpaValue': 3,
+            },
+          ],
+        },
+      });
       c.editMark('one', const MarkDraft(text: 'invalid'));
       expect(await c.saveDraft(), isFalse);
       c.editMark('one', const MarkDraft(text: '0', designation: 'scored'));
@@ -360,7 +357,9 @@ void main() {
     tester,
   ) async {
     final client = _Client();
-    final c = await _make(client, InMemoryTeacherOutboxStore());
+    final c = (await tester.runAsync(
+      () => _make(client, InMemoryTeacherOutboxStore()),
+    ))!;
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -385,7 +384,9 @@ void main() {
     'Back protects local edits; a rejected Save stays on the assessment',
     (tester) async {
       final client = _Client();
-      final c = await _make(client, InMemoryTeacherOutboxStore());
+      final c = (await tester.runAsync(
+        () => _make(client, InMemoryTeacherOutboxStore()),
+      ))!;
       final router = GoRouter(
         initialLocation: '/evaluations?assessment=first',
         onEnter: workspaceCanEnter,
@@ -462,8 +463,10 @@ void main() {
     for (final language in ['fr', 'en']) {
       testWidgets('inline entry stable at $width in $language', (tester) async {
         final client = _Client();
-        final c = await _make(client, InMemoryTeacherOutboxStore());
-        c.students([
+        final c = (await tester.runAsync(
+          () => _make(client, InMemoryTeacherOutboxStore()),
+        ))!;
+        c.students.fixture = [
           ...c.students.value,
           for (var i = 2; i < 26; i++)
             LiveMarkRow(
@@ -471,7 +474,7 @@ void main() {
               fullName: 'Pupil $i',
               initials: 'P',
             ),
-        ]);
+        ];
         final height = width == 768
             ? 1024.0
             : width == 1024

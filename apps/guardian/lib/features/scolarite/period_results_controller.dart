@@ -19,31 +19,32 @@ class PeriodResultsController extends LevitController {
   final Future<Map<String, dynamic>> Function(String)? resultLoader;
   final String studentId, yearId;
   final String? initialPeriod, subjectId, focusMarkId;
-  final periods = LxVar<List<Map<String, dynamic>>>([]);
-  final selectedPeriod = LxVar<String?>(null);
-  final result = LxVar<Map<String, dynamic>?>(null);
-  final loading = LxVar(true);
-  final failed = LxVar(false);
-  final loadingMore = LxVar(false);
-  final pageFailed = LxVar(false);
+  final _periods = LxVar<List<Map<String, dynamic>>>([]);
+  late final periods = _periods.asReadable;
+  final _selectedPeriod = LxVar<String?>(null);
+  late final selectedPeriod = _selectedPeriod.asReadable;
+  final _result = LxVar<Map<String, dynamic>?>(null);
+  late final result = _result.asReadable;
+  final _loading = LxVar(true);
+  late final loading = _loading.asReadable;
+  final _failed = LxVar(false);
+  late final failed = _failed.asReadable;
+  final _loadingMore = LxVar(false);
+  late final loadingMore = _loadingMore.asReadable;
+  final _pageFailed = LxVar(false);
+  late final pageFailed = _pageFailed.asReadable;
   int _generation = 0;
   @override
   void onInit() {
     super.onInit();
-    autoDispose(periods);
-    autoDispose(selectedPeriod);
-    autoDispose(result);
-    autoDispose(loading);
-    autoDispose(failed);
-    autoDispose(loadingMore);
-    autoDispose(pageFailed);
+
     unawaited(initialize());
   }
 
   Future<void> initialize() async {
     final generation = ++_generation;
-    loading(true);
-    failed(false);
+    _loading.value = true;
+    _failed.value = false;
     try {
       if (client != null && subjectId != null && initialPeriod != null) {
         await select(initialPeriod!);
@@ -54,14 +55,14 @@ class PeriodResultsController extends LevitController {
               client!.academicPeriods.listAll({'academicYearId': yearId}));
       rows.sort((a, b) => '${a['startDate']}'.compareTo('${b['startDate']}'));
       if (isClosed || generation != _generation) return;
-      periods(rows);
+      _periods.value = rows;
       if (initialPeriod != null &&
           !rows.any((row) => row['id'] == initialPeriod)) {
-        failed(true);
-        loading(false);
+        _failed.value = true;
+        _loading.value = false;
         return;
       }
-      final now = SchoolClock.now();
+      final now = SchoolClock.of(this.scope).read();
       final selected =
           rows.where((p) => p['id'] == initialPeriod).firstOrNull ??
           rows.where((p) {
@@ -74,14 +75,14 @@ class PeriodResultsController extends LevitController {
           }).firstOrNull ??
           rows.lastOrNull;
       if (selected == null) {
-        loading(false);
+        _loading.value = false;
         return;
       }
       await select(selected['id'] as String);
     } catch (_) {
       if (!isClosed && generation == _generation) {
-        failed(true);
-        loading(false);
+        _failed.value = true;
+        _loading.value = false;
       }
     }
   }
@@ -124,20 +125,20 @@ class PeriodResultsController extends LevitController {
 
   Future<void> select(String id) async {
     final generation = ++_generation;
-    selectedPeriod(id);
-    loading(true);
-    failed(false);
-    result(null);
-    loadingMore(false);
-    pageFailed(false);
+    _selectedPeriod.value = id;
+    _loading.value = true;
+    _failed.value = false;
+    _result.value = null;
+    _loadingMore.value = false;
+    _pageFailed.value = false;
     try {
       final response = await _read(id);
       if (isClosed || generation != _generation) return;
-      result(response);
+      _result.value = response;
     } catch (_) {
-      if (!isClosed && generation == _generation) failed(true);
+      if (!isClosed && generation == _generation) _failed.value = true;
     } finally {
-      if (!isClosed && generation == _generation) loading(false);
+      if (!isClosed && generation == _generation) _loading.value = false;
     }
   }
 
@@ -146,8 +147,8 @@ class PeriodResultsController extends LevitController {
     final cursor = data?['nextCursor'];
     if (loadingMore.value || data == null || cursor is! String) return;
     final generation = _generation;
-    loadingMore(true);
-    pageFailed(false);
+    _loadingMore.value = true;
+    _pageFailed.value = false;
     try {
       final page = await client!.getGuardianSubjectMarks({
         'studentId': studentId,
@@ -168,23 +169,23 @@ class PeriodResultsController extends LevitController {
         for (final row in [...data['marks'] as List, ...page['marks'] as List])
           row['id']: row,
       };
-      result({
+      _result.value = {
         ...data,
         'section': page['section'],
         'sections': [page['section']],
         'marks': combined.values.toList(),
         'nextCursor': page['nextCursor'],
-      });
+      };
     } catch (error) {
       if (isClosed || generation != _generation) return;
       if (error is ApiError && (error.status == 401 || error.status == 403)) {
-        result(null);
-        failed(true);
+        _result.value = null;
+        _failed.value = true;
       } else {
-        pageFailed(true);
+        _pageFailed.value = true;
       }
     } finally {
-      if (!isClosed && generation == _generation) loadingMore(false);
+      if (!isClosed && generation == _generation) _loadingMore.value = false;
     }
   }
 
@@ -201,8 +202,8 @@ class PeriodResultsController extends LevitController {
           return date == 0 ? '${a['id']}'.compareTo('${b['id']}') : date;
         });
   @override
-  void onClose() {
+  Future<void> onClose() async {
     _generation++;
-    super.onClose();
+    await super.onClose();
   }
 }

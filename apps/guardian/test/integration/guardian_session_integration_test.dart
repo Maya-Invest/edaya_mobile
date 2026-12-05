@@ -45,7 +45,7 @@ Future<void> main() async {
     await initializeDateFormatting('fr_FR');
     await loadDesignReviewFonts();
   });
-  Levit.enableAutoLinking();
+  LevitFlutter.ensureInitialized();
   final skip = await resolveIntegrationSkipReason();
   if (skip != null) {
     testWidgets('guardian auth disabled', (_) async {}, skip: true);
@@ -57,7 +57,7 @@ Future<void> main() async {
     final auth = AuthClient(baseUrl: config.authUrl);
     return LScope(
       name: 'guardian-auth-${DateTime.now().microsecondsSinceEpoch}',
-      dependencyFactory: (current) {
+      configure: (current) {
         scope = current;
         registerPrototypeDependencies(
           current,
