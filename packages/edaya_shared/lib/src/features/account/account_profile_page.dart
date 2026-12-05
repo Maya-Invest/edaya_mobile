@@ -180,7 +180,12 @@ class _ProfileForm extends StatelessWidget {
             child: GestureDetector(
               onTap: controller.canUploadPhoto && !controller.isSaving.value
                   ? () async {
-                      final jpeg = await pickAndCropProfilePhoto(context);
+                      final cap = await controller.portraitLimit();
+                      if (cap == null || !context.mounted) return;
+                      final jpeg = await pickAndCropProfilePhoto(
+                        context,
+                        maxBytes: cap,
+                      );
                       if (jpeg == null || !context.mounted) {
                         return;
                       }

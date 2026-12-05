@@ -11,16 +11,24 @@ import 'profile_photo_encode.dart';
 Future<Uint8List?> showProfilePhotoCropPage(
   BuildContext context, {
   required Uint8List source,
+  required int maxBytes,
 }) {
   return Navigator.of(context).push<Uint8List>(
-    MaterialPageRoute(builder: (_) => ProfilePhotoCropPage(source: source)),
+    MaterialPageRoute(
+      builder: (_) => ProfilePhotoCropPage(source: source, maxBytes: maxBytes),
+    ),
   );
 }
 
 class ProfilePhotoCropPage extends StatefulWidget {
-  const ProfilePhotoCropPage({super.key, required this.source});
+  const ProfilePhotoCropPage({
+    super.key,
+    required this.source,
+    this.maxBytes = defaultProfilePhotoMaxBytes,
+  });
 
   final Uint8List source;
+  final int maxBytes;
 
   @override
   State<ProfilePhotoCropPage> createState() => _ProfilePhotoCropPageState();
@@ -28,7 +36,7 @@ class ProfilePhotoCropPage extends StatefulWidget {
 
 class _ProfilePhotoCropPageState extends State<ProfilePhotoCropPage> {
   String _limit(BuildContext context) {
-    final bytes = profilePhotoMaxBytes();
+    final bytes = widget.maxBytes;
     final french = context.tr.localeName == 'fr';
     final wholeMebibytes = bytes % defaultProfilePhotoMaxBytes == 0;
     final count = NumberFormat.decimalPattern(
@@ -52,6 +60,7 @@ class _ProfilePhotoCropPageState extends State<ProfilePhotoCropPage> {
       final encoded = encodeProfilePhotoJpeg(
         widget.source,
         rotationTurns: _turns,
+        maxBytes: widget.maxBytes,
       );
       if (mounted) {
         Navigator.of(context).pop(encoded);

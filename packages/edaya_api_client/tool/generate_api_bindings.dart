@@ -511,6 +511,7 @@ String _generateSurfaceDart(Map<String, dynamic> bindings) {
   final commands = _stringMap(bindings['commands'], 'publicName');
   final queries = _stringMap(bindings['queries'], 'publicName');
   final publicRoutes = _routeMap(bindings['public']);
+  final administrationRoutes = _routeMap(bindings['authorization']);
 
   final entityGetters = entities.keys
       .map(
@@ -544,6 +545,11 @@ String _generateSurfaceDart(Map<String, dynamic> bindings) {
       .map((entry) => _generateRouteMethod(entry.key, entry.value))
       .join('\n\n');
 
+  final administrationMethods = administrationRoutes.entries
+      .where((entry) => entry.key == 'schoolCapabilities')
+      .map((entry) => _generateRouteMethod(entry.key, entry.value))
+      .join('\n\n');
+
   return '''$generatedHeader
 import '../entity_resource.dart';
 import '../paths.dart';
@@ -563,6 +569,10 @@ $queryMethods
 
 extension GeneratedSchoolClientPublic on SchoolClient {
 $publicMethods
+}
+
+extension GeneratedSchoolClientAdministration on SchoolClient {
+$administrationMethods
 }
 ''';
 }

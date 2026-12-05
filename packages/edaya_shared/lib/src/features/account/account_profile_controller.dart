@@ -172,6 +172,27 @@ class AccountProfileController extends LevitController
     });
   }
 
+  Future<int?> portraitLimit() async {
+    if (!canUploadPhoto || isSaving.value) return null;
+    final identity = _identity;
+    isSaving(true);
+    try {
+      final cap = await readProfilePhotoLimit(_schoolClient());
+      return !_closed && identity == _identity ? cap : null;
+    } catch (error) {
+      if (!_closed && identity == _identity)
+        saveMessage(
+          mutationFailureMessage(
+            error,
+            systemL10n().profilePhotoUpdateError('$error'),
+          ),
+        );
+      return null;
+    } finally {
+      if (!_closed) isSaving(false);
+    }
+  }
+
   Future<bool> publishOwnPortrait(Uint8List jpegBytes) async {
     final kind = profileKind;
     final current = profile.value;

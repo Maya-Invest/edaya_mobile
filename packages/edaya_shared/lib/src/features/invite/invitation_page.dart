@@ -160,7 +160,13 @@ class _ClaimFormState extends State<_ClaimForm> {
     }
     final review = await auth.verifyInvitation(token);
     if (!mounted || origin != auth.baseUrl) return;
-    if (!const {'teacher', 'guardian', 'staff'}.contains(review['kind'])) {
+    if (!const {
+      'teacher',
+      'guardian',
+      'staff',
+      'school-creation',
+      'school-ownership',
+    }.contains(review['kind'])) {
       await store.clear();
       if (mounted) error = context.tr.invitationInvalid;
       return;

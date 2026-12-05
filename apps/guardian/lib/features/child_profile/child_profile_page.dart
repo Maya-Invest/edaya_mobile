@@ -219,7 +219,10 @@ class _ChildProfileBody extends StatelessWidget {
   Future<void> _pickAndSubmit(BuildContext context) async {
     final scope = controller.selection;
     if (scope == null) return;
-    final jpeg = await pickAndCropProfilePhoto(context);
+    final cap = await controller.portraitLimit();
+    if (cap == null || !context.mounted || scope != controller.selection)
+      return;
+    final jpeg = await pickAndCropProfilePhoto(context, maxBytes: cap);
     if (jpeg == null || !context.mounted) {
       return;
     }

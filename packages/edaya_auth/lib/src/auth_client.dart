@@ -244,6 +244,7 @@ class AuthClient {
     ({
       bool available,
       bool emailAvailable,
+      bool teacherCodesAvailable,
       Map<String, List<String>> prefixes,
       List<String> methods,
       String? preferred,
@@ -253,6 +254,10 @@ class AuthClient {
     final response = await _send('GET', '/edaya/methods');
     final body = _decodeBody(response);
     var emailAvailable = true;
+    final teacherCodesAvailable =
+        response.statusCode < 400 &&
+        body is Map &&
+        body['teacherCodesAvailable'] == true;
     if (response.statusCode < 400 && body is Map) {
       final entries = (body['methods'] as List? ?? []).whereType<Map>();
       emailAvailable = !entries.any(
@@ -268,6 +273,7 @@ class AuthClient {
           return (
             available: true,
             emailAvailable: emailAvailable,
+            teacherCodesAvailable: teacherCodesAvailable,
             prefixes: {
               for (final entry
                   in (method['methodPrefixes'] as Map? ?? {}).entries)
@@ -287,6 +293,7 @@ class AuthClient {
     return (
       available: false,
       emailAvailable: emailAvailable,
+      teacherCodesAvailable: teacherCodesAvailable,
       prefixes: <String, List<String>>{},
       methods: <String>[],
       preferred: null,

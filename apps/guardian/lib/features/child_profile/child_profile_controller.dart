@@ -215,6 +215,27 @@ class ChildProfileController extends LevitController
     }
   }
 
+  Future<int?> portraitLimit() async {
+    final scope = selection;
+    if (!_visible || scope == null || isSaving.value) return null;
+    isSaving(true);
+    try {
+      final cap = await readProfilePhotoLimit(_schoolClient());
+      return !isClosed && scope == selection ? cap : null;
+    } catch (error) {
+      if (!isClosed && scope == selection)
+        statusMessage(
+          mutationFailureMessage(
+            error,
+            systemL10n().profilePhotoUpdateError('$error'),
+          ),
+        );
+      return null;
+    } finally {
+      if (!isClosed) isSaving(false);
+    }
+  }
+
   Future<bool> submitPortrait(
     Uint8List jpegBytes, {
     GuardianPupilSelection? expectedSelection,

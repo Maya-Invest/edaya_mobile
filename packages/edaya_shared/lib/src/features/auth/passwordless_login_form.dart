@@ -108,7 +108,8 @@ class PasswordlessLoginForm extends StatelessWidget {
                   state: controller.delivery,
                   contact: controller.email.value,
                 ),
-              if (teacherQuickLogin)
+              if (teacherQuickLogin &&
+                  controller.delivery.teacherCodesAvailable.value)
                 TextButton(
                   onPressed: controller.isBusy.value
                       ? null

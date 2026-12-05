@@ -39,6 +39,7 @@ class OtpDeliveryState with WidgetsBindingObserver {
   final phoneMethods = LxVar<List<String>>([]);
   final phoneMethod = LxVar<String?>(null);
   final phoneAvailable = LxVar(false);
+  final teacherCodesAvailable = LxVar(false);
   final testingAvailable = LxVar(false);
   final testCode = LxVar('');
   final revealing = LxVar(false);
@@ -181,6 +182,7 @@ class OtpDeliveryState with WidgetsBindingObserver {
   void discoverMethods() {
     _discoveryGeneration++;
     phoneAvailable(false);
+    teacherCodesAvailable(false);
     prefixes = {};
     emailAvailable(true);
     phoneMethods([]);
@@ -200,9 +202,13 @@ class OtpDeliveryState with WidgetsBindingObserver {
         phoneMethods(options.methods);
         phoneMethod(options.preferred);
         phoneAvailable(options.available);
+        teacherCodesAvailable(options.teacherCodesAvailable);
       }
     } catch (_) {
-      if (!_closed && generation == _discoveryGeneration) phoneAvailable(false);
+      if (!_closed && generation == _discoveryGeneration) {
+        phoneAvailable(false);
+        teacherCodesAvailable(false);
+      }
     }
   }
 
@@ -252,6 +258,7 @@ class OtpDeliveryState with WidgetsBindingObserver {
     remaining.dispose();
     retryable.dispose();
     phoneAvailable.dispose();
+    teacherCodesAvailable.dispose();
     emailAvailable.dispose();
     phoneMethods.dispose();
     phoneMethod.dispose();
