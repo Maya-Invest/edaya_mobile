@@ -35,12 +35,10 @@ class _LiveInboxPage extends LView<LiveInboxController> {
 
   @override
   Widget buildView(BuildContext context, LiveInboxController controller) {
-    return LWatch(() {
-      controller.deliveries.value;
-      controller.errorMessage.value;
-      controller.isBusy.value;
-      return _ThreadGroups(inbox: controller);
-    });
+    controller.deliveries.value;
+    controller.errorMessage.value;
+    controller.loadingNotices.value;
+    return _ThreadGroups(inbox: controller);
   }
 }
 
@@ -48,10 +46,11 @@ class _ThreadGroups extends LScopedView<ConversationController> {
   const _ThreadGroups({required this.inbox});
   final LiveInboxController inbox;
   @override
-  ConversationController onConfigScope(LevitScope scope) => scope.put(
+  void onConfigureScope(LevitScope scope) => scope.put<ConversationController>(
     () => ConversationController(
       session: scope.find<AppSessionController>(),
       client: scope.find<SchoolClientFactory>(),
+      visible: false,
     ),
   );
   @override
@@ -106,118 +105,135 @@ class _ThreadGroups extends LScopedView<ConversationController> {
       );
     }
 
-    return LWatch(
-      () => WorkspaceTabs(
-        values: const ['conversations', 'notifications'],
-        labels: [
-          context.tr.messagingConversations,
-          context.tr.workspaceNotifications,
-        ],
-        children: [
-          FeatureActionPanel(
-            actions: [
-              FeatureAction(
-                context.tr.newConversation,
-                Icons.edit_outlined,
-                () => context.push('/inbox/new'),
+    return ConversationActivity(
+      controller: threads,
+      child: LWatch(
+        () => WorkspaceTabs(
+          values: const ['conversations', 'notifications'],
+          labels: [
+            context.tr.messagingConversations,
+            context.tr.workspaceNotifications,
+          ],
+          children: [
+            FeatureActionPanel(
+              actions: [
+                FeatureAction(
+                  context.tr.newConversation,
+                  Icons.edit_outlined,
+                  () => context.push('/inbox/new'),
+                ),
+              ],
+              child: RefreshIndicator(
+                onRefresh: threads.refresh,
+                child: ListView(
+                  key: const PageStorageKey('teacher-conversations'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (threads.busy.value) const LinearProgressIndicator(),
+                    if (threads.error.value.isNotEmpty)
+                      Text(threads.error.value),
+
+                    if (!phoneActions(context))
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => context.push('/inbox/new'),
+                          icon: const Icon(Icons.edit_outlined),
+                          label: Text(context.tr.newConversation),
+                        ),
+                      ),
+                    ClassSections(
+                      builder: (c) => LWatch(() {
+                        final rows = threads.rows.value.where(
+                          (r) => group(r) == c.id,
+                        );
+                        return Column(
+                          children: [
+                            if (rows.isEmpty)
+                              ListTile(title: Text(context.tr.messagingEmpty)),
+                            for (final row in rows) thread(row),
+                          ],
+                        );
+                      }),
+                    ),
+                    if (tc.activeAssignment == null) ...[
+                      if (threads.rows.value.any((r) => group(r) == null))
+                        ExpansionTile(
+                          title: Text(context.tr.noClassSpecified),
+                          children: [
+                            for (final row in threads.rows.value.where(
+                              (r) => group(r) == null,
+                            ))
+                              thread(row),
+                          ],
+                        ),
+                    ],
+                    if (threads.rows.value.length < threads.total.value)
+                      TextButton(
+                        onPressed: () => threads.refresh(more: true),
+                        child: Text(context.tr.showMore),
+                      ),
+                  ],
+                ),
               ),
-            ],
-            child: RefreshIndicator(
-              onRefresh: threads.refresh,
+            ),
+            RefreshIndicator(
+              onRefresh: inbox.loadInbox,
               child: ListView(
-                key: const PageStorageKey('teacher-conversations'),
+                key: const PageStorageKey('teacher-notifications'),
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (threads.busy.value) const LinearProgressIndicator(),
-                  if (threads.error.value.isNotEmpty) Text(threads.error.value),
+                  if (inbox.loadingNotices.value)
+                    const LinearProgressIndicator(),
+                  if (inbox.errorMessage.value.isNotEmpty)
+                    Text(inbox.errorMessage.value),
 
-                  if (!phoneActions(context))
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => context.push('/inbox/new'),
-                        icon: const Icon(Icons.edit_outlined),
-                        label: Text(context.tr.newConversation),
+                  for (final m in inbox.deliveries.value.where(
+                    (m) => m.eventKey != 'conversation.message',
+                  ))
+                    ListTile(
+                      leading: Icon(
+                        m.isUnread
+                            ? Icons.mark_email_unread_outlined
+                            : Icons.notifications_outlined,
                       ),
+                      title: Text(
+                        m.title,
+                        style: TextStyle(
+                          fontWeight: m.isUnread ? FontWeight.bold : null,
+                        ),
+                      ),
+                      subtitle: Text(
+                        m.body,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: date(m.sortDate),
+                      onTap: () async {
+                        await context.push(inboxMessagePath(m.id));
+                        if (context.mounted) await inbox.refreshNotice(m.id);
+                      },
                     ),
-                  ClassSections(
-                    builder: (c) => LWatch(() {
-                      final rows = threads.rows.value.where(
-                        (r) => group(r) == c.id,
-                      );
-                      return Column(
-                        children: [
-                          if (rows.isEmpty)
-                            ListTile(title: Text(context.tr.messagingEmpty)),
-                          for (final row in rows) thread(row),
-                        ],
-                      );
-                    }),
-                  ),
-                  if (tc.activeAssignment == null) ...[
-                    if (threads.rows.value.any((r) => group(r) == null))
-                      ExpansionTile(
-                        title: Text(context.tr.noClassSpecified),
-                        children: [
-                          for (final row in threads.rows.value.where(
-                            (r) => group(r) == null,
-                          ))
-                            thread(row),
-                        ],
-                      ),
-                  ],
-                  if (threads.rows.value.length < threads.total.value)
+                  if (inbox.hasMore.value)
                     TextButton(
-                      onPressed: () => threads.refresh(more: true),
-                      child: Text(context.tr.showMore),
+                      onPressed: inbox.loadingMore.value
+                          ? null
+                          : inbox.loadMore,
+                      child: Text(context.tr.messagingLoadMore),
                     ),
+                  if (!inbox.loadingNotices.value &&
+                      inbox.errorMessage.value.isEmpty &&
+                      !inbox.deliveries.value.any(
+                        (m) => m.eventKey != 'conversation.message',
+                      ))
+                    ListTile(title: Text(context.tr.noSchoolNotices)),
                 ],
               ),
             ),
-          ),
-          RefreshIndicator(
-            onRefresh: inbox.loadInbox,
-            child: ListView(
-              key: const PageStorageKey('teacher-notifications'),
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (inbox.isBusy.value) const LinearProgressIndicator(),
-                if (inbox.errorMessage.value.isNotEmpty)
-                  Text(inbox.errorMessage.value),
-
-                for (final m in inbox.deliveries.value.where(
-                  (m) => m.eventKey != 'conversation.message',
-                ))
-                  ListTile(
-                    leading: Icon(
-                      m.isUnread
-                          ? Icons.mark_email_unread_outlined
-                          : Icons.notifications_outlined,
-                    ),
-                    title: Text(
-                      m.title,
-                      style: TextStyle(
-                        fontWeight: m.isUnread ? FontWeight.bold : null,
-                      ),
-                    ),
-                    subtitle: Text(
-                      m.body,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: date(m.sortDate),
-                    onTap: () => context.push(inboxMessagePath(m.id)),
-                  ),
-                if (!inbox.deliveries.value.any(
-                  (m) => m.eventKey != 'conversation.message',
-                ))
-                  ListTile(title: Text(context.tr.noSchoolNotices)),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -227,8 +243,10 @@ class _MockInboxPage extends LScopedView<StoreBoundController> {
   const _MockInboxPage();
 
   @override
-  StoreBoundController onConfigScope(LevitScope scope) {
-    return scope.put(() => StoreBoundController(scope.find<MockStore>()));
+  void onConfigureScope(LevitScope scope) {
+    scope.put<StoreBoundController>(
+      () => StoreBoundController(scope.find<MockStore>()),
+    );
   }
 
   @override
@@ -338,14 +356,14 @@ class _LiveMessageDetailPage extends LScopedView<MessageDetailController> {
   final String messageId;
 
   @override
-  MessageDetailController onConfigScope(LevitScope scope) {
+  void onConfigureScope(LevitScope scope) {
     InboxDelivery? initial;
     try {
       initial = scope.find<LiveInboxController>().deliveryById(messageId);
     } on Object {
       initial = null;
     }
-    return scope.put(
+    scope.put<MessageDetailController>(
       () => MessageDetailController(
         messageId: messageId,
         initialDelivery: initial,
@@ -363,66 +381,64 @@ class _LiveMessageDetailPage extends LScopedView<MessageDetailController> {
 
   @override
   Widget buildView(BuildContext context, MessageDetailController controller) {
-    return LWatch(() {
-      controller.delivery.value;
-      controller.errorMessage.value;
-      controller.isBusy.value;
-      controller.isMarkingRead.value;
-      if (controller.isBusy.value && controller.delivery.value == null) {
-        return PrototypeDetailScaffold(
-          fallbackRoute: '/inbox',
-          title: context.tr.navInbox,
-          body: const Center(child: CircularProgressIndicator()),
-        );
-      }
-
-      final message = controller.delivery.value;
-      if (message == null) {
-        return PrototypeDetailScaffold(
-          fallbackRoute: '/inbox',
-          title: context.tr.navInbox,
-          body: EmptyState(
-            title: controller.errorMessage.value.isEmpty
-                ? context.tr.messageNotFound
-                : controller.errorMessage.value,
-          ),
-        );
-      }
-
-      final sentAt = message.sortDate;
+    controller.delivery.value;
+    controller.errorMessage.value;
+    controller.isBusy.value;
+    controller.isMarkingRead.value;
+    if (controller.isBusy.value && controller.delivery.value == null) {
       return PrototypeDetailScaffold(
         fallbackRoute: '/inbox',
         title: context.tr.navInbox,
-        body: ListView(
-          padding: const EdgeInsets.all(PrototypeSpacing.md),
-          children: [
-            if (controller.isMarkingRead.value) const LinearProgressIndicator(),
-            SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    message.title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: PrototypeSpacing.sm),
-                  if (sentAt != null)
-                    StatusChip(
-                      label: formatDate(sentAt),
-                      tone: SemanticTone.neutral,
-                    ),
-                  const SizedBox(height: PrototypeSpacing.md),
-                  Text(
-                    message.body,
-                    style: Theme.of(context).textTheme.bodyLarge,
-                  ),
-                ],
-              ),
-            ),
-          ],
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final message = controller.delivery.value;
+    if (message == null) {
+      return PrototypeDetailScaffold(
+        fallbackRoute: '/inbox',
+        title: context.tr.navInbox,
+        body: EmptyState(
+          title: controller.errorMessage.value.isEmpty
+              ? context.tr.messageNotFound
+              : controller.errorMessage.value,
         ),
       );
-    });
+    }
+
+    final sentAt = message.sortDate;
+    return PrototypeDetailScaffold(
+      fallbackRoute: '/inbox',
+      title: context.tr.navInbox,
+      body: ListView(
+        padding: const EdgeInsets.all(PrototypeSpacing.md),
+        children: [
+          if (controller.isMarkingRead.value) const LinearProgressIndicator(),
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  message.title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: PrototypeSpacing.sm),
+                if (sentAt != null)
+                  StatusChip(
+                    label: formatDate(sentAt),
+                    tone: SemanticTone.neutral,
+                  ),
+                const SizedBox(height: PrototypeSpacing.md),
+                Text(
+                  message.body,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -432,8 +448,10 @@ class _MockMessageDetailPage extends LScopedView<StoreBoundController> {
   final String messageId;
 
   @override
-  StoreBoundController onConfigScope(LevitScope scope) {
-    return scope.put(() => StoreBoundController(scope.find<MockStore>()));
+  void onConfigureScope(LevitScope scope) {
+    scope.put<StoreBoundController>(
+      () => StoreBoundController(scope.find<MockStore>()),
+    );
   }
 
   @override

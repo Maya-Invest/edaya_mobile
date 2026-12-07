@@ -27,6 +27,181 @@ extension DemoTeaching on DemoSchool {
         if (mark['studentId'] == student)
           {...assessment, ...mark, 'grading': mark['calculation']},
   ];
+  Row teacherLogbook(Row input) {
+    final offering = {
+      'schoolId': DemoSchool.school,
+      'academicYearId': year,
+      'classGroupId': input['classGroupId'],
+      'classSubjectId': input['classSubjectId'],
+    };
+    if (!teacher ||
+        matching('teacher-assignments', {
+          ...offering,
+          'teacherId': actor,
+          'kind': 'subject',
+          'status': 'active',
+        }).isEmpty) {
+      throw ApiError(403, 'Class subject unavailable');
+    }
+    final view = input['view'];
+    if (view != 'recorded' && view != 'all') {
+      throw ApiError(400, 'Invalid logbook view');
+    }
+
+    final scope = [
+      DemoSchool.school,
+      actor,
+      year,
+      offering['classGroupId'],
+      offering['classSubjectId'],
+      view,
+    ];
+    Row? boundary;
+    if (input['cursor'] case final String cursor) {
+      try {
+        final parts = jsonDecode(cursor);
+        if (parts is! List ||
+            parts.length != scope.length + 2 ||
+            !scope.indexed.every((entry) => parts[entry.$1] == entry.$2) ||
+            parts[6] is! String ||
+            DateTime.tryParse(parts[6] as String) == null ||
+            parts[7] is! String) {
+          throw const FormatException();
+        }
+        boundary = {'startsAt': parts[6], 'id': parts[7]};
+      } on FormatException {
+        throw ApiError(400, 'Invalid logbook cursor');
+      }
+    }
+    int newestFirst(Row a, Row b) {
+      final order = DateTime.parse(
+        b['startsAt'],
+      ).compareTo(DateTime.parse(a['startsAt']));
+      return order != 0 ? order : (b['id'] as String).compareTo(a['id']);
+    }
+
+    final chapters = matching('class-subject-matters', {
+      'classSubjectId': offering['classSubjectId'],
+    }).map((chapter) => chapter['id']).toSet();
+    final lessonsWithProgress = {
+      for (final row in rows('class-subject-progress'))
+        if (chapters.contains(row['classSubjectMatterId']))
+          row['lessonSessionId'],
+    };
+    final lessons = matching('lesson-sessions', offering)..sort(newestFirst);
+    final items = <Row>[];
+    const pageSize = 30;
+    for (final lesson in lessons) {
+      if (boundary != null && newestFirst(lesson, boundary) <= 0) continue;
+      final recorded =
+          (lesson['sessionNote'] as String? ?? '').trim().isNotEmpty ||
+          lessonsWithProgress.contains(lesson['id']);
+      if (view == 'recorded' && !recorded) continue;
+      if (items.length == pageSize) {
+        return {
+          'items': items,
+          'nextCursor': jsonEncode([
+            ...scope,
+            items.last['startsAt'],
+            items.last['id'],
+          ]),
+        };
+      }
+      items.add({
+        'id': lesson['id'],
+        'displayLabel': lesson['displayLabel'],
+        'startsAt': lesson['startsAt'],
+        'recorded': recorded,
+      });
+    }
+    return {'items': items, 'nextCursor': null};
+  }
+
+  Row teacherIncidents(Row input, {required bool detail}) {
+    final group = input['classGroupId'];
+    if (!teacher ||
+        matching('teacher-assignments', {
+          'teacherId': actor,
+          'academicYearId': year,
+          'classGroupId': group,
+          'status': 'active',
+        }).isEmpty)
+      throw ApiError(403, 'Class unavailable');
+    final incidents =
+        matching('incidents', {'classGroupId': group, 'reporterId': actor})
+          ..sort((a, b) {
+            final order = '${b['date']}'.compareTo('${a['date']}');
+            return order != 0 ? order : '${b['id']}'.compareTo('${a['id']}');
+          });
+    Row summary(Row row) => {
+      for (final key in [
+        'id',
+        'title',
+        'description',
+        'date',
+        'kind',
+        'status',
+      ])
+        key: row[key],
+      'locked': row['status'] == 'closed',
+    };
+    if (detail) {
+      final row = incidents
+          .where((r) => r['id'] == input['incidentId'])
+          .firstOrNull;
+      if (row == null) throw ApiError(403, 'Incident unavailable');
+      return {
+        'incident': summary(row),
+        'eligibility': teachingQuery('get-teacher-workflow-state', {
+          'proposal': {'workflow': 'discipline', 'targetId': row['id']},
+        }),
+      };
+    }
+    final cursor = input['cursor'];
+    final offset = cursor == null
+        ? 0
+        : incidents.indexWhere(
+                (r) => jsonEncode([year, group, r['id']]) == cursor,
+              ) +
+              1;
+    if (cursor != null && offset == 0)
+      throw ApiError(400, 'Invalid incident cursor');
+    final items = incidents.skip(offset).take(30).map(summary).toList();
+    return {
+      'items': items,
+      'nextCursor': offset + items.length < incidents.length
+          ? jsonEncode([year, group, items.last['id']])
+          : null,
+    };
+  }
+
+  Row dailyAttendanceStatus(Row input) {
+    final group = input['classGroupId'];
+    final day = input['date'];
+    if (!teacher ||
+        matching('teacher-assignments', {
+          'teacherId': actor,
+          'academicYearId': year,
+          'kind': 'homeroom',
+          'status': 'active',
+          'classGroupId': group,
+        }).isEmpty ||
+        one('class-groups', group)['attendanceMode'] != 'daily') {
+      throw ApiError(403, 'Daily register unavailable');
+    }
+    final saved = matching('calls', {'id': '$group/$day'}).firstOrNull;
+    return {
+      'submitted':
+          saved?['submitted'] ??
+          rows('attendance').any(
+            (record) =>
+                record['classGroupId'] == group &&
+                record['date'] == day &&
+                record['scope'] == 'daily',
+          ),
+    };
+  }
+
   Row attendanceCall(Row anchor) {
     final lesson = anchor['lessonSessionId'];
     final group =
@@ -67,8 +242,8 @@ extension DemoTeaching on DemoSchool {
 
   Object? teachingQuery(String name, Row b) {
     switch (name) {
-      case 'get-teacher-attendance-call':
-        return attendanceCall(b['anchor']);
+      case 'get-attendance-call':
+        return attendanceCall(b['occurrence']);
       case 'get-teacher-workflow-state':
         final p = b['proposal'] as Map;
         if (p['workflow'] == 'discipline') {
@@ -182,24 +357,31 @@ extension DemoTeaching on DemoSchool {
       case 'get-teacher-family-feedback-result':
         final result = {
           'campaignId': 'demo-feedback',
+          'campaignTitle': 'Avis des familles',
+          'targetId': 'demo-math-feedback',
+          'className': '6e A',
+          'subjectName': 'Mathématiques',
           'classGroupId': 'demo-class-a',
           'classSubjectId': 'demo-math-a',
           'academicYearId': year,
           'academicPeriodId': 'demo-t1',
           'eligibleSlotCount': 12,
-          'completedSlotCount': 9,
-          'responseRate': 0.75,
+          'completedSlotCount': 10,
+          'responseRate': 10 / 12,
           'overallSuppressed': false,
           'themes': 'Les familles apprécient les exercices de révision.',
           'questions': [
             {
               'questionId': 'clarity',
+              'questionLabel': 'Clarté des consignes',
               'suppressed': false,
-              'nScored': 9,
-              'distribution': {'4': 3, '5': 6},
+              'nScored': 10,
+              'distribution': {'4': 3, '5': 7},
             },
           ],
         };
+        if (!name.startsWith('list') && b['targetId'] != result['targetId'])
+          throw ApiError(404, name);
         return name.startsWith('list') ? [result] : result;
       default:
         throw ApiError(404, name);
@@ -214,14 +396,21 @@ extension DemoTeaching on DemoSchool {
 
   Object? teachingCommand(String name, Row b) {
     switch (name) {
-      case 'save-teacher-attendance-draft':
-      case 'submit-teacher-attendance':
-        final anchor = b['anchor'] as Row, call = attendanceCall(anchor);
+      case 'save-attendance-draft':
+      case 'submit-attendance':
+        final anchor = b['occurrence'] as Row, call = attendanceCall(anchor);
+        // A class takes calls in its own attendance mode only, as on the server.
+        final daily =
+            one('class-groups', call['classGroupId'])['attendanceMode'] ==
+            'daily';
+        if (daily != (anchor['kind'] == 'daily')) {
+          throw ApiError(409, 'ATTENDANCE_MODE_MISMATCH');
+        }
         checkVersion(b['expectedVersion'], call['version']);
         if (call['submitted'] == true) {
           throw ApiError(409, 'ATTENDANCE_SUBMITTED');
         }
-        final submit = name == 'submit-teacher-attendance';
+        final submit = name == 'submit-attendance';
         final entries = (b['entries'] ?? call['entries']) as List;
         if (submit && entries.length != (call['students'] as List).length) {
           throw ApiError(409, 'INCOMPLETE_ATTENDANCE');
@@ -237,6 +426,9 @@ extension DemoTeaching on DemoSchool {
               'classGroupId': call['classGroupId'],
               'scope': anchor['kind'],
               'lessonSessionId': anchor['lessonSessionId'],
+              'sheetId': anchor['lessonSessionId'] != null
+                  ? "lesson:${anchor['lessonSessionId']}"
+                  : "daily:${call['classGroupId']}:${call['date']}",
               'workflowVersion': 0,
             });
           }
@@ -247,8 +439,8 @@ extension DemoTeaching on DemoSchool {
           'submitted': submit,
           'entries': entries,
         });
-      case 'record-teacher-attendance-arrival':
-      case 'record-teacher-attendance-departure':
+      case 'record-attendance-arrival':
+      case 'record-attendance-departure':
         final record = one('attendance', b['recordId']);
         checkVersion(b['expectedVersion'], record['workflowVersion']);
         return put('attendance', {
@@ -363,7 +555,6 @@ extension DemoTeaching on DemoSchool {
               .where(
                 (r) =>
                     r['score'] != null ||
-                    r['mentionId'] != null ||
                     ['absent', 'exempt'].contains(r['designation']),
               )
               .map((r) => r['studentId'])
@@ -472,8 +663,6 @@ extension DemoTeaching on DemoSchool {
           'id': record['id'],
           'version': (record['version'] ?? 0) + 1,
         });
-      case 'record-attendance':
-        return put('attendance', {...b, 'academicYearId': year});
       case 'record-lesson-session-progress':
         return put('class-subject-progress', b);
       case 'complete-assessment':

@@ -36,14 +36,18 @@ Future<Map<String, dynamic>> acquireClient(
   if (expected != null && sha != commit(expected)) {
     throw StateError('Backend differs from resolved candidate');
   }
-  if ((await run(
-    ['git', 'status', '--porcelain', '--untracked-files=no'],
-    cwd: backend,
-    quiet: true,
-  )).isNotEmpty) {
+  final allowModified =
+      backendRoot != null && Platform.environment['CI'] != 'true';
+  if (!allowModified &&
+      (await run(
+        ['git', 'status', '--porcelain', '--untracked-files=no'],
+        cwd: backend,
+        quiet: true,
+      )).isNotEmpty) {
     throw StateError('Client acquisition requires a clean backend checkout');
   }
   final spec = p.join(backend, 'tooling/repo/fixtures/openapi.json');
+  final specDigest = digest(File(spec).readAsBytesSync());
   final generator = p.join(
     root,
     'packages/edaya_api_client/tool/generate_api_bindings.dart',
@@ -63,6 +67,7 @@ Future<Map<String, dynamic>> acquireClient(
     utf8.encode(
       jsonEncode([
         sha,
+        if (allowModified) specDigest,
         generatorHash,
         runtimeHash,
         Platform.version,
@@ -176,15 +181,19 @@ Map<String, dynamic> checkClient() {
   return record;
 }
 
-Future<void> verifyBackend(String backend) async {
+Future<void> verifyBackend(
+  String backend, {
+  bool allowModified = false,
+}) async {
   final record = checkClient();
   if (await run(['git', 'rev-parse', 'HEAD'], cwd: backend, quiet: true) !=
           record['backendCommit'] ||
-      (await run(
-        ['git', 'status', '--porcelain', '--untracked-files=no'],
-        cwd: backend,
-        quiet: true,
-      )).isNotEmpty) {
+      (!allowModified &&
+          (await run(
+            ['git', 'status', '--porcelain', '--untracked-files=no'],
+            cwd: backend,
+            quiet: true,
+          )).isNotEmpty)) {
     throw StateError('Integration backend differs from prepared client');
   }
 }

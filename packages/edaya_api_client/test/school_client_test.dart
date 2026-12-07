@@ -287,21 +287,23 @@ void main() {
     ]);
     final client = createSchoolClient(transport);
 
-    await client.previewInvitation(token: 'invite token/+');
-    await client.acceptInvitation(token: 'invite token/+');
+    const proof = {'token': 'fixture-invitation-token-1234567890'};
+    const confirmation = {'claim': 'opaque', 'requestId': 'fixture'};
+    await client.verifyInvitationClaim(payload: proof);
+    await client.completeInvitationClaim(payload: confirmation);
     await client.listMyInvitations();
     await client.acceptMyInvitation(invitationId: 'inv-1');
 
     expect(transport.requests, [
       {
-        'method': 'GET',
-        'path': '/public/invitations/invite%20token%2F%2B',
-        'body': null,
+        'method': 'POST',
+        'path': '/public/invitation-claims/verify',
+        'body': proof,
       },
       {
         'method': 'POST',
-        'path': '/public/invitations/invite%20token%2F%2B/accept',
-        'body': null,
+        'path': '/public/invitation-claims/complete',
+        'body': confirmation,
       },
       {'method': 'GET', 'path': '/public/me/invitations', 'body': null},
       {

@@ -101,6 +101,11 @@ class AttendancePage extends StatelessWidget {
           title: context.tr.attendance,
           message: context.tr.attendanceRecordingLessonOnly,
         );
+      if (c.takesDailyAttendanceOnly)
+        return EmptyState(
+          title: context.tr.attendance,
+          message: context.tr.attendanceDailyClassOnly,
+        );
       return RollCall(
         rows: c.students.value,
         submitted: c.attendanceSubmitted.value,

@@ -19,31 +19,32 @@ class SubjectLogbookController extends LevitController
 
   final String subject;
   final bool byId;
-  final subjectLabel = LxVar<String?>(null);
+  final _subjectLabel = LxVar<String?>(null);
+  late final subjectLabel = _subjectLabel.asReadable;
   final StudentContextController _studentContext;
   final SchoolClientFactory _schoolClient;
   int _loadGeneration = 0;
 
   @override
-  void onClose() {
+  Future<void> onClose() async {
     _loadGeneration++;
-    super.onClose();
+    await super.onClose();
   }
 
-  final entries = LxVar<List<CurriculumLogEntry>>(const []);
-  final errorMessage = LxVar('');
+  final _entries = LxVar<List<CurriculumLogEntry>>(const []);
+  late final entries = _entries.asReadable;
+  final _errorMessage = LxVar('');
+  late final errorMessage = _errorMessage.asReadable;
 
   @override
   void onInit() {
     super.onInit();
-    autoDispose(entries);
-    autoDispose(subjectLabel);
-    autoDispose(errorMessage);
+
     for (final stream in [
       _studentContext.activeStudent.stream,
       _studentContext.classGroupId.stream,
     ]) {
-      autoDispose(stream.listen((_) => unawaited(load())));
+      own(stream.listen((_) => unawaited(load())));
     }
     unawaited(load());
   }
@@ -51,43 +52,58 @@ class SubjectLogbookController extends LevitController
   Future<void> load() async {
     final generation = ++_loadGeneration;
     final studentId = _studentContext.activeStudentId;
+    final yearId = _studentContext.activeYearId;
     final classGroupId = _studentContext.classGroupId.value;
     final classLabel = _studentContext.classLabel.value;
     bool isCurrent() =>
+        !isClosed &&
         generation == _loadGeneration &&
+        yearId == _studentContext.activeYearId &&
         studentId == _studentContext.activeStudentId &&
         classGroupId == _studentContext.classGroupId.value &&
         classLabel == _studentContext.classLabel.value;
-    errorMessage('');
-    subjectLabel(null);
-    entries(const []);
-    if (studentId == null || classGroupId == null || classLabel == null) {
-      entries(const []);
+    _errorMessage.value = '';
+    _subjectLabel.value = null;
+    _entries.value = const [];
+    if (studentId == null ||
+        yearId == null ||
+        classGroupId == null ||
+        classLabel == null) {
+      _entries.value = const [];
       return;
     }
 
-    await runTask(() async {
+    await runLatestOrNull('load', (task) async {
       try {
         final client = _schoolClient();
+        final participation = await StudentSubjectParticipation.load(
+          client,
+          studentId,
+          academicYearId: yearId,
+        );
+        task.throwIfCancelled();
+        if (!isCurrent()) return;
         final options = await fetchClassSubjectOptions(
           client: client,
-          studentId: studentId,
+          participation: participation,
+          offeringId: byId ? subject : null,
           classGroupId: classGroupId,
           classLabel: classLabel,
           subjectFallback: systemL10n().subjectFallback,
         );
+        task.throwIfCancelled();
         if (!isCurrent()) return;
         final option = options
             .where((o) => byId ? o.id == subject : o.subjectName == subject)
             .singleOrNull;
         if (option == null) {
-          entries(const []);
+          _entries.value = const [];
           return;
         }
 
-        subjectLabel(option.subjectName);
+        _subjectLabel.value = option.subjectName;
         final logEntries = await fetchCurriculumLogEntries(
-          studentId: studentId,
+          participation: participation,
           client: client,
           classGroupId: classGroupId,
           classSubjectId: option.id,
@@ -95,12 +111,15 @@ class SubjectLogbookController extends LevitController
           subjectLabel: option.subjectName,
           matterFallback: systemL10n().unitFallback,
         );
+        task.throwIfCancelled();
         if (!isCurrent()) return;
-        entries(logEntries.where((e) => e.hasContent).toList());
+        _entries.value = logEntries.where((e) => e.hasContent).toList();
       } on Object catch (error) {
         if (!isCurrent()) return;
-        errorMessage(systemL10n().couldNotLoadAcademicData(error.toString()));
-        entries(const []);
+        _errorMessage.value = systemL10n().couldNotLoadAcademicData(
+          error.toString(),
+        );
+        _entries.value = const [];
       }
     });
   }

@@ -21,30 +21,32 @@ class FeeDetailController extends LevitController with LevitReactiveTasksMixin {
   final String? academicYearId;
   final String? schoolId;
 
-  final charge = LxVar<StudentChargeLine?>(null);
-  final errorMessage = LxVar('');
+  final _charge = LxVar<StudentChargeLine?>(null);
+  late final charge = _charge.asReadable;
+  final _errorMessage = LxVar('');
+  late final errorMessage = _errorMessage.asReadable;
 
   @override
   void onInit() {
     super.onInit();
-    autoDispose(charge);
-    autoDispose(errorMessage);
+
     unawaited(load());
   }
 
   Future<void> load() async {
-    await runTask(() async {
+    await runLatestOrNull('load-fee-detail', (task) async {
       try {
         final row = await _schoolClient().studentCharges.get(feeId);
-        charge(StudentChargeLine.fromJson(row));
+        task.throwIfCancelled();
+        _charge.value = StudentChargeLine.fromJson(row);
       } on api.ApiError catch (error) {
-        errorMessage(systemL10n().couldNotLoadFees(error.toString()));
-        charge(null);
+        _errorMessage.value = systemL10n().couldNotLoadFees(error.toString());
+        _charge.value = null;
       } on Object catch (error) {
-        errorMessage(systemL10n().couldNotLoadFees(error.toString()));
-        charge(null);
+        _errorMessage.value = systemL10n().couldNotLoadFees(error.toString());
+        _charge.value = null;
       }
-    }, id: 'load-fee-detail');
+    });
   }
 
   Future<DocumentJobResult> downloadInvoice() {

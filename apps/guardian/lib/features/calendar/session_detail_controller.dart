@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
-import 'package:edaya_api_client/edaya_api_client.dart' show SchoolClient;
 import 'package:edaya_shared/edaya_shared.dart';
 import 'package:levit_flutter/levit_flutter.dart';
 
 import '../context/student_context_controller.dart';
+import '../context/academic_year_controller.dart';
 import 'models/attendance_record.dart';
 import 'models/calendar_session.dart';
 import 'models/logbook_entry.dart';
@@ -15,345 +15,166 @@ class SessionDetailController extends LevitController
     with LevitReactiveTasksMixin {
   SessionDetailController({
     required this.sessionId,
+    this.kindHint,
+    required this.academicYear,
     required StudentContextController studentContext,
     required SchoolClientFactory schoolClient,
   }) : _studentContext = studentContext,
        _schoolClient = schoolClient;
 
   int _loadGeneration = 0;
+  final AcademicYearController academicYear;
+  GuardianPupilSelection? _selection;
+  Completer<void>? _abort;
 
   @override
-  void onClose() {
+  Future<void> onClose() async {
     _loadGeneration++;
-    super.onClose();
+    _abort?.complete();
+    await super.onClose();
   }
 
   final String sessionId;
+  final String? kindHint;
   final StudentContextController _studentContext;
   final SchoolClientFactory _schoolClient;
 
-  final session = LxVar<CalendarSession?>(null);
-  final attendance = LxVar<AttendanceRecord?>(null);
-  final logbook = LxVar<LogbookEntry?>(null);
-  final assessmentTitle = LxVar<String?>(null);
-  final assessmentDescription = LxVar<String?>(null);
-  final assessmentInstructions = LxVar<String?>(null);
-  final assessmentMark = LxVar<Map<String, dynamic>?>(null);
-  final assessmentMaxScore = LxVar<double?>(null);
-  final assessmentCoefficient = LxVar<double?>(null);
-  final activityNotes = LxVar<String?>(null);
-  final errorMessage = LxVar('');
+  final _session = LxVar<CalendarSession?>(null);
+  late final session = _session.asReadable;
+  final _attendance = LxVar<AttendanceRecord?>(null);
+  late final attendance = _attendance.asReadable;
+  final _logbook = LxVar<LogbookEntry?>(null);
+  late final logbook = _logbook.asReadable;
+  final _assessmentTitle = LxVar<String?>(null);
+  late final assessmentTitle = _assessmentTitle.asReadable;
+  final _assessmentDescription = LxVar<String?>(null);
+  late final assessmentDescription = _assessmentDescription.asReadable;
+  final _assessmentInstructions = LxVar<String?>(null);
+  late final assessmentInstructions = _assessmentInstructions.asReadable;
+  final _assessmentMark = LxVar<Map<String, dynamic>?>(null);
+  late final assessmentMark = _assessmentMark.asReadable;
+  final _assessmentMaxScore = LxVar<double?>(null);
+  late final assessmentMaxScore = _assessmentMaxScore.asReadable;
+  final _assessmentCoefficient = LxVar<double?>(null);
+  late final assessmentCoefficient = _assessmentCoefficient.asReadable;
+  final _errorMessage = LxVar('');
+  late final errorMessage = _errorMessage.asReadable;
 
   @override
   void onInit() {
     super.onInit();
-    autoDispose(session);
-    autoDispose(attendance);
-    autoDispose(logbook);
-    autoDispose(assessmentTitle);
-    autoDispose(assessmentDescription);
-    autoDispose(assessmentInstructions);
-    autoDispose(assessmentMark);
-    autoDispose(assessmentMaxScore);
-    autoDispose(assessmentCoefficient);
-    autoDispose(activityNotes);
-    autoDispose(errorMessage);
-    autoDispose(
-      _studentContext.activeStudent.stream.listen(
-        (_) => unawaited(loadDetails()),
-      ),
-    );
-    unawaited(loadDetails());
+
+    for (final stream in [
+      _studentContext.activeStudent.stream,
+      _studentContext.isLoading.stream,
+      academicYear.selectedYearId.stream,
+    ]) {
+      own(stream.listen((_) => unawaited(_onSelection())));
+    }
+    unawaited(_onSelection());
+  }
+
+  Future<void> _onSelection() async {
+    if (_selection != _studentContext.verifiedSelection) await loadDetails();
   }
 
   Future<void> loadDetails() async {
+    if (isClosed) return;
+    final selection = _studentContext.verifiedSelection;
+    _selection = selection;
+    _abort?.complete();
+    _abort = null;
     final generation = ++_loadGeneration;
-    final studentId = _studentContext.activeStudentId;
     bool isCurrent() =>
+        !isClosed &&
         generation == _loadGeneration &&
-        studentId == _studentContext.activeStudentId;
-    session(null);
-    attendance(null);
-    logbook(null);
-    assessmentTitle(null);
-    assessmentDescription(null);
-    assessmentInstructions(null);
-    assessmentMark(null);
-    assessmentMaxScore(null);
-    assessmentCoefficient(null);
-    activityNotes(null);
-    errorMessage('');
-    if (studentId == null) return;
-    await runTask(() async {
+        selection == _studentContext.verifiedSelection;
+    _session.value = null;
+    _attendance.value = null;
+    _logbook.value = null;
+    _assessmentTitle.value = null;
+    _assessmentDescription.value = null;
+    _assessmentInstructions.value = null;
+    _assessmentMark.value = null;
+    _assessmentMaxScore.value = null;
+    _assessmentCoefficient.value = null;
+    _errorMessage.value = '';
+    if (selection == null) return;
+    final abort = _abort = Completer<void>();
+    await runLatestOrNull('loadDetails', (task) async {
       try {
-        final client = _schoolClient();
-        final resolved = await _resolveSession(client);
-
+        final data = await _schoolClient().getGuardianOccurrenceDetail({
+          'studentId': selection.studentId,
+          'academicYearId': selection.academicYearId,
+          'occurrenceId': sessionId,
+          if (const {'lesson', 'assessment'}.contains(kindHint))
+            'kind': kindHint,
+        }, abortTrigger: abort.future);
+        task.throwIfCancelled();
         if (!isCurrent()) return;
-        if (resolved == null) {
-          errorMessage(systemL10n().sessionNotFound);
+        final row = data['occurrence'] as Map<String, dynamic>?;
+        if (row == null) {
+          _errorMessage.value = systemL10n().sessionNotFound;
           return;
         }
-
-        if (resolved.classSubjectId != null) {
-          // The student query preserves saved occurrences and isolates siblings.
-          final at = resolved.startsAt.toUtc();
-          final past = !resolved.endsAt.isAfter(SchoolClock.now());
-          final timetable = past && _studentContext.activeYearId != null
-              ? await client.runQuery('get-student-session-history', {
-                  'studentId': studentId,
-                  'academicYearId': _studentContext.activeYearId,
-                  'startDate': at
-                      .subtract(const Duration(days: 1))
-                      .toIso8601String()
-                      .substring(0, 10),
-                  'endDate': at
-                      .add(const Duration(days: 1))
-                      .toIso8601String()
-                      .substring(0, 10),
-                })
-              : await client.getStudentTimetable({
-                  'studentId': studentId,
-                  'startDate': at
-                      .subtract(const Duration(days: 1))
-                      .toIso8601String(),
-                  'endDate': at.add(const Duration(days: 1)).toIso8601String(),
-                });
-          if (!isCurrent()) return;
-          if (!((timetable['entries'] ?? timetable['events']) as List).any(
-            (event) => event['id'] == resolved.id,
-          )) {
-            session(null);
-            errorMessage(
-              systemL10n().couldNotLoadSessionDetails(
-                'Subject participation required',
-              ),
-            );
-            return;
-          }
+        if (row['id'] != sessionId) {
+          throw const FormatException('Unexpected calendar occurrence');
         }
-        session(resolved);
-        {
-          final attendanceRows = await client.attendance.list({
-            ...attendanceForOccurrence(
-              kind: resolved.kind,
-              occurrenceId: resolved.id,
-            ),
-            'studentId': studentId,
-          });
-          if (!isCurrent()) return;
-          attendance(
-            attendanceRows.isEmpty
-                ? null
-                : AttendanceRecord.fromJson(attendanceRows.first),
+        final resolved = CalendarSession(
+          id: sessionId,
+          kind: row['kind'] as String,
+          title: row['title'] as String,
+          startsAt: parseApiDateTime(row['startsAt'])!,
+          endsAt: parseApiDateTime(row['endsAt'])!,
+          classSubjectId: row['classSubjectId'] as String?,
+          subjectLabel: row['subjectLabel'] as String?,
+          status: row['status'] as String?,
+        );
+        final record = row['attendance'] as Map<String, dynamic>?;
+        final note = row['logbook'] as Map<String, dynamic>?;
+        final assessment = row['assessment'] as Map<String, dynamic>?;
+        if (record != null && AttendanceRecord.isSupported(record))
+          _attendance.value = AttendanceRecord.fromJson(record);
+        if (note != null) {
+          _logbook.value = LogbookEntry(
+            id: sessionId,
+            chapter: resolved.title,
+            date: resolved.startsAt,
+            content: note['content'] as String,
+            chapters: [
+              for (final chapter
+                  in (note['chapters'] as List).cast<Map<String, dynamic>>())
+                (
+                  name:
+                      chapter['name'] as String? ??
+                      systemL10n().chapterFallback,
+                  completed: chapter['completed'] as bool?,
+                  notes: chapter['notes'] as String?,
+                ),
+            ],
           );
         }
-
-        final entry = await _loadLogbook(client, resolved);
-        if (!isCurrent()) return;
-        logbook(entry);
-
-        if (resolved.kind == 'assessment') {
-          await _loadAssessmentExtras(client, resolved, studentId, isCurrent);
-        } else if (resolved.kind == 'activity') {
-          await _loadActivityExtras(client, resolved, isCurrent);
+        if (assessment != null) {
+          _assessmentTitle.value = resolved.title;
+          _assessmentDescription.value =
+              assessment['description'] as String? ?? '';
+          _assessmentInstructions.value = '';
+          _assessmentMaxScore.value = (assessment['maxScore'] as num)
+              .toDouble();
+          _assessmentCoefficient.value = (assessment['coefficient'] as num)
+              .toDouble();
+          _assessmentMark.value = assessment['mark'] as Map<String, dynamic>?;
         }
+        _session.value = resolved;
       } on Object catch (error) {
         if (!isCurrent()) return;
-        errorMessage(systemL10n().couldNotLoadSessionDetails(error.toString()));
-      }
-    }, id: 'load-session-details:$generation');
-  }
-
-  Future<CalendarSession?> _resolveSession(SchoolClient client) async {
-    try {
-      final lesson = await client.lessonSessions.get(sessionId);
-      return CalendarSession(
-        id: lesson['id'] as String,
-        title:
-            lesson['displayLabel'] as String? ??
-            lesson['title'] as String? ??
-            systemL10n().timetableSessionKindLesson,
-        kind: 'lesson',
-        startsAt: parseApiDateTime(lesson['startsAt']) ?? DateTime.now(),
-        endsAt: parseApiDateTime(lesson['endsAt']) ?? DateTime.now(),
-        classSubjectId: lesson['classSubjectId'] as String?,
-        subjectLabel: lesson['displayLabel'] as String?,
-        status: lesson['status'] as String?,
-      );
-    } on api.ApiError catch (error) {
-      if (error.status != 404 && error.status != 403) rethrow;
-    }
-
-    try {
-      final activity = await client.activitySessions.get(sessionId);
-      return CalendarSession(
-        id: activity['id'] as String,
-        title:
-            activity['displayLabel'] as String? ??
-            activity['title'] as String? ??
-            systemL10n().timetableSessionKindActivity,
-        kind: 'activity',
-        startsAt: parseApiDateTime(activity['startsAt']) ?? DateTime.now(),
-        endsAt: parseApiDateTime(activity['endsAt']) ?? DateTime.now(),
-        status: activity['status'] as String?,
-      );
-    } on api.ApiError catch (error) {
-      if (error.status != 404 && error.status != 403) rethrow;
-    }
-
-    try {
-      final assessment = await client.assessments.get(sessionId);
-      var startsAt = parseApiDateTime(
-        assessment['dueAt'] ?? assessment['startsAt'],
-      );
-      final lessonId = assessment['lessonSessionId'] as String?;
-      if (startsAt == null && lessonId != null) {
-        final lesson = await client.lessonSessions.get(lessonId);
-        startsAt = parseApiDateTime(lesson['startsAt']);
-      }
-      if (startsAt == null) return null;
-      return CalendarSession(
-        id: assessment['id'] as String,
-        title:
-            assessment['title'] as String? ??
-            systemL10n().timetableSessionKindAssessment,
-        kind: 'assessment',
-        startsAt: startsAt,
-        endsAt: startsAt.add(const Duration(hours: 1)),
-        classSubjectId: assessment['classSubjectId'] as String?,
-        status: assessment['status'] as String?,
-      );
-    } on api.ApiError catch (error) {
-      if (error.status != 404 && error.status != 403) rethrow;
-    }
-
-    return null;
-  }
-
-  Future<void> _loadAssessmentExtras(
-    SchoolClient client,
-    CalendarSession resolved,
-    String studentId,
-    bool Function() isCurrent,
-  ) async {
-    try {
-      final assessment = await client.assessments.get(resolved.id);
-      if (!isCurrent()) return;
-      assessmentTitle(assessment['title'] as String?);
-      assessmentDescription(assessment['description'] as String? ?? '');
-      assessmentInstructions(assessment['instructions'] as String? ?? '');
-      assessmentMaxScore((assessment['maxScore'] as num?)?.toDouble());
-      assessmentCoefficient((assessment['coefficient'] as num?)?.toDouble());
-
-      Map<String, dynamic>? mark;
-      try {
-        final response = await client.runQuery(
-          'get-guardian-assessment-result',
-          {'studentId': studentId, 'assessmentId': resolved.id},
+        _errorMessage.value = systemL10n().couldNotLoadSessionDetails(
+          error.toString(),
         );
-        mark = (response['mark'] as Map?)?.cast<String, dynamic>();
-      } on api.ApiError catch (error) {
-        if (error.status != 404) rethrow;
-        final results = await client.assessmentResults.list({
-          'studentId': studentId,
-          'assessmentId': resolved.id,
-        });
-        if (results.isNotEmpty)
-          mark = {...results.first, 'maxScore': assessment['maxScore']};
+      } finally {
+        if (identical(_abort, abort)) _abort = null;
       }
-      if (isCurrent()) assessmentMark(mark);
-    } on Object {
-      // Optional enrichment — leave fields null.
-    }
-  }
-
-  Future<void> _loadActivityExtras(
-    SchoolClient client,
-    CalendarSession resolved,
-    bool Function() isCurrent,
-  ) async {
-    try {
-      final activity = await client.activitySessions.get(resolved.id);
-      if (!isCurrent()) return;
-      activityNotes(activity['notes'] as String?);
-    } on Object {
-      // Optional.
-    }
-  }
-
-  Future<LogbookEntry?> _loadLogbook(
-    SchoolClient client,
-    CalendarSession resolved,
-  ) async {
-    if (resolved.kind != 'lesson' || resolved.classSubjectId == null) {
-      if (resolved.kind == 'activity') {
-        final notes = activityNotes.value;
-        if (notes == null || notes.isEmpty) return null;
-        return LogbookEntry(
-          id: resolved.id,
-          chapter: resolved.title,
-          content: notes,
-          objectives: const [],
-          progress: 0,
-          date: resolved.startsAt,
-        );
-      }
-      return null;
-    }
-
-    final progressRows = await client.classSubjectProgress.listAll(
-      progressForLessonSessions([resolved.id]),
-    );
-
-    Map<String, dynamic>? lessonSession;
-    try {
-      lessonSession = await client.lessonSessions.get(resolved.id);
-    } on api.ApiError catch (error) {
-      if (error.status != 404 && error.status != 403) rethrow;
-    }
-
-    final sessionNote = lessonSession?['sessionNote'] as String?;
-    final primaryProgress = progressRows.isEmpty ? null : progressRows.first;
-    if (sessionNote == null && primaryProgress == null) {
-      return null;
-    }
-
-    final chapters = <({String name, bool? completed, String? notes})>[];
-    if (progressRows.isNotEmpty) {
-      final links = await client.classSubjectMatters.listAll({
-        'classSubjectId': resolved.classSubjectId,
-      });
-      final ids = links
-          .map((row) => row['subjectMatterId'] as String)
-          .toSet()
-          .toList();
-      final definitions = ids.isEmpty
-          ? <Map<String, dynamic>>[]
-          : await client.subjectMatters.listAll(entitiesByIds(ids));
-      final names = {
-        for (final row in definitions) row['id']: row['name'] as String,
-      };
-      final byLink = {
-        for (final row in links) row['id']: names[row['subjectMatterId']],
-      };
-      for (final row in progressRows) {
-        chapters.add((
-          name:
-              byLink[row['classSubjectMatterId']] ??
-              systemL10n().chapterFallback,
-          completed: row['completed'] as bool?,
-          notes: row['notes'] as String?,
-        ));
-      }
-    }
-    return LogbookEntry(
-      id: resolved.id,
-      chapter: resolved.title,
-      chapters: chapters,
-      content: decodeStructuredSessionNote(sessionNote).guardianText,
-      date: resolved.startsAt,
-    );
+    });
   }
 }
 
@@ -368,17 +189,38 @@ class AttendanceListController extends LevitController
   final StudentContextController _studentContext;
   final SchoolClientFactory _schoolClient;
 
-  final records = LxVar<List<AttendanceRecord>>(const []);
-  final sessionTitles = LxVar<Map<String, String>>(const {});
-  final errorMessage = LxVar('');
+  final _records = LxVar<List<AttendanceRecord>>(const []);
+  late final records = _records.asReadable;
+  final _sessionTitles = LxVar<Map<String, String>>(const {});
+  late final sessionTitles = _sessionTitles.asReadable;
+  final _errorMessage = LxVar('');
+  late final errorMessage = _errorMessage.asReadable;
 
   @override
   void onInit() {
     super.onInit();
-    autoDispose(records);
-    autoDispose(sessionTitles);
-    autoDispose(errorMessage);
+
     unawaited(loadAttendance());
+  }
+
+  /// The sheets of [rows], by id. A sheet the family cannot read falls back
+  /// to what its id encodes.
+  Future<Map<String, Map<String, dynamic>>> _attendanceSheets(
+    api.SchoolClient client,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final ids = rows
+        .map((row) => row['sheetId'])
+        .whereType<String>()
+        .toSet()
+        .toList();
+    if (ids.isEmpty) return const {};
+    try {
+      final sheets = await client.attendanceSheets.listAll(entitiesByIds(ids));
+      return {for (final sheet in sheets) sheet['id'] as String: sheet};
+    } on Object {
+      return const {};
+    }
   }
 
   Future<void> loadAttendance() async {
@@ -387,13 +229,25 @@ class AttendanceListController extends LevitController
       return;
     }
 
-    await runTask(() async {
+    await runLatestOrNull('load-attendance-list', (task) async {
       try {
         final client = _schoolClient();
         final rows = await client.attendance.listAll(studentScope(studentId));
-        final parsed = rows.map(AttendanceRecord.fromJson).toList()
-          ..sort((a, b) => b.date.compareTo(a.date));
-        records(parsed);
+        task.throwIfCancelled();
+        final sheets = await _attendanceSheets(client, rows);
+        task.throwIfCancelled();
+        final parsed =
+            rows
+                .where(AttendanceRecord.isSupported)
+                .map(
+                  (row) => AttendanceRecord.fromJson(
+                    row,
+                    sheet: sheets[row['sheetId']],
+                  ),
+                )
+                .toList()
+              ..sort((a, b) => b.date.compareTo(a.date));
+        _records.value = parsed;
 
         final sessionIds = parsed.map((record) => record.occurrenceId).toSet();
         final titles = <String, String>{};
@@ -407,16 +261,19 @@ class AttendanceListController extends LevitController
               occurrenceId: occurrenceId,
               kind: record.occurrenceKind,
             );
+            task.throwIfCancelled();
           } on Object {
             titles[occurrenceId] = occurrenceId;
           }
         }
-        sessionTitles(titles);
+        _sessionTitles.value = titles;
       } on Object catch (error) {
-        errorMessage(systemL10n().couldNotLoadAttendance(error.toString()));
-        records(const []);
+        _errorMessage.value = systemL10n().couldNotLoadAttendance(
+          error.toString(),
+        );
+        _records.value = const [];
       }
-    }, id: 'load-attendance-list');
+    });
   }
 }
 
@@ -424,27 +281,17 @@ class AttendanceListController extends LevitController
 typedef AttendanceController = AttendanceListController;
 
 Future<String> _resolveOccurrenceTitle(
-  SchoolClient client, {
+  api.SchoolClient client, {
   required String occurrenceId,
   required String kind,
 }) async {
   switch (kind) {
     case 'daily':
       return systemL10n().dailyAttendance;
-    case 'activity':
-      try {
-        final session = await client.activitySessions.get(occurrenceId);
-        return session['displayLabel'] as String? ??
-            session['title'] as String? ??
-            occurrenceId;
-      } on api.ApiError catch (error) {
-        if (error.status != 404) rethrow;
-      }
-      return occurrenceId;
     case 'assessment':
       final assessment = await client.assessments.get(occurrenceId);
       return assessment['title'] as String? ?? occurrenceId;
-    default:
+    case 'lesson':
       try {
         final session = await client.lessonSessions.get(occurrenceId);
         return session['displayLabel'] as String? ??
@@ -453,6 +300,8 @@ Future<String> _resolveOccurrenceTitle(
       } on api.ApiError catch (error) {
         if (error.status != 404) rethrow;
       }
+      return occurrenceId;
+    default:
       return occurrenceId;
   }
 }

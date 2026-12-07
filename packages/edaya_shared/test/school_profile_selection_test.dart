@@ -1,3 +1,4 @@
+import '../../../tooling/flutter_integration/levit_fixtures.dart';
 import 'dart:convert';
 
 import 'package:edaya_auth/edaya_auth.dart';
@@ -60,8 +61,9 @@ void main() {
         resolveActorKind: () => 'teacher',
         selectFirstProfile: automatic,
       );
-      session.user(
-        const AuthUser(id: 'account', email: 'teacher@example.test'),
+      session.user.fixture = const AuthUser(
+        id: 'account',
+        email: 'teacher@example.test',
       );
       expect(await session.refreshGrants(), isNull);
       expect(session.needsProfileSelection, !automatic);
@@ -124,10 +126,11 @@ void main() {
         unauthorizedProfileMessage: () => 'Denied',
         resolveActorKind: () => 'teacher',
       );
-      session.user(
-        const AuthUser(id: 'account', email: 'teacher@example.test'),
+      session.user.fixture = const AuthUser(
+        id: 'account',
+        email: 'teacher@example.test',
       );
-      session.availableProfiles(profiles);
+      session.availableProfiles.fixture = profiles;
       expect(session.needsProfileSelection, isTrue);
       for (final profile in profiles) {
         expect(await session.selectProfile(profile), isNull);

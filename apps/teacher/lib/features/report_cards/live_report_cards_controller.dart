@@ -4,7 +4,6 @@ import 'package:edaya_api_client/edaya_api_client.dart';
 import 'package:edaya_shared/edaya_shared.dart';
 import 'package:levit_flutter/levit_flutter.dart';
 
-import '../../live/entity_queries.dart';
 import '../../live/runtime.dart';
 import '../context/academic_year_controller.dart';
 import '../context/teacher_context_controller.dart';
@@ -46,7 +45,6 @@ class ReportCardStudentRow {
     this.status,
     this.overallAverage,
     this.grading,
-    this.aggregateLabel,
     this.rank,
     this.classSize,
     this.hasComment = false,
@@ -60,7 +58,6 @@ class ReportCardStudentRow {
   final String? status;
   final double? overallAverage;
   final Map<String, dynamic>? grading;
-  final String? aggregateLabel;
   String get averageLabel => formatCalculatedGrade(overallAverage, grading);
   final int? rank, classSize;
   final bool hasComment;
@@ -99,20 +96,21 @@ class LiveReportCardsController extends LevitController
   final LiveEvaluationsController _evaluations;
   final SchoolClientFactory _schoolClient;
 
-  final classSummaries = LxVar<List<ReportCardClassSummary>>(const []);
-  final errorMessage = LxVar('');
+  final _classSummaries = LxVar<List<ReportCardClassSummary>>(const []);
+  late final classSummaries = _classSummaries.asReadable;
+  final _errorMessage = LxVar('');
+  late final errorMessage = _errorMessage.asReadable;
 
   @override
   void onInit() {
     super.onInit();
-    autoDispose(classSummaries);
-    autoDispose(errorMessage);
+
     for (final subscription in [
       _teacherContext.assignedClasses.stream,
       _evaluations.selectedPeriodId.stream,
       _academicYear.selectedYearId.stream,
     ]) {
-      autoDispose(subscription.listen((_) => unawaited(loadClassSummaries())));
+      own(subscription.listen((_) => unawaited(loadClassSummaries())));
     }
     unawaited(loadClassSummaries());
   }
@@ -128,51 +126,40 @@ class LiveReportCardsController extends LevitController
     final periodLabel = _evaluations.selectedPeriodLabel ?? periodId ?? '';
     final classes = _teacherContext.assignedClasses.value;
     if (periodId == null || classes.isEmpty) {
-      classSummaries(const []);
+      _classSummaries.value = const [];
       return;
     }
-    errorMessage('');
-    await runTask(() async {
+    _errorMessage.value = '';
+    await runLatestOrNull('loadClassSummaries', (task) async {
       try {
         final client = _schoolClient();
         final summaries = <ReportCardClassSummary>[];
         for (final assigned in classes) {
-          final results = await client.results.list({
+          final response = await client.getClassReportRoster({
             'classGroupId': assigned.id,
             'periodId': periodId,
+            'view': 'summary',
           });
+          task.throwIfCancelled();
           if (stale()) return;
-          final generated = results.where(reportCardIsGenerated);
-          final withComments = generated.where(
-            (row) => _responsibilities(
-              _teacherContext,
-              row,
-              assigned.id,
-            ).every((f) => f.initialComment.trim().isNotEmpty),
-          );
+          final totals = response['totals'] as Map;
           summaries.add(
             ReportCardClassSummary(
               classGroupId: assigned.id,
               classLabel: assigned.label,
               periodId: periodId,
               periodLabel: periodLabel,
-              generatedCount: generated.length,
-              commentFilledCount: withComments.length,
-              remainingFields: generated
-                  .expand(
-                    (row) =>
-                        _responsibilities(_teacherContext, row, assigned.id),
-                  )
-                  .where((field) => field.initialComment.trim().isEmpty)
-                  .length,
+              generatedCount: totals['generatedCount'] as int,
+              commentFilledCount: totals['commentFilledCount'] as int,
+              remainingFields: totals['remainingFields'] as int,
             ),
           );
         }
-        if (!stale()) classSummaries(summaries);
+        if (!stale()) _classSummaries.value = summaries;
       } on Object catch (error) {
         if (stale()) return;
-        errorMessage(systemL10n().couldNotLoadReportCards('$error'));
-        classSummaries(const []);
+        _errorMessage.value = systemL10n().couldNotLoadReportCards('$error');
+        _classSummaries.value = const [];
       }
     });
   }
@@ -195,77 +182,101 @@ class LiveReportCardRosterController extends LevitController
   final AcademicYearController _academicYear;
   final SchoolClientFactory _schoolClient;
 
-  final students = LxVar<List<ReportCardStudentRow>>(const []);
-  final errorMessage = LxVar('');
+  final _students = LxVar<List<ReportCardStudentRow>>(const []);
+  late final students = _students.asReadable;
+  final _errorMessage = LxVar('');
+  late final errorMessage = _errorMessage.asReadable;
+
+  final _nextCursor = LxVar<String?>(null);
+  late final nextCursor = _nextCursor.asReadable;
+  final _loading = LxVar(false);
+  late final loading = _loading.asReadable;
+  Completer<void>? _abort;
 
   @override
   void onInit() {
     super.onInit();
-    autoDispose(students);
-    autoDispose(errorMessage);
+
+    for (final stream in [
+      _academicYear.selectedYearId.stream,
+      teacherContext.assignments.stream,
+    ]) {
+      own(
+        stream.listen((_) {
+          _students.value = const [];
+          _nextCursor.value = null;
+          unawaited(load());
+        }),
+      );
+    }
     unawaited(load());
   }
 
-  Future<void> load() async {
-    errorMessage('');
-    await runTask(() async {
-      try {
-        final client = _schoolClient();
-        final enrollmentRows = await client.enrollments.list(
-          activeEnrollmentsForClass(
-            classGroupId,
-            academicYearId: _academicYear.selectedYearId.value,
-          ),
-        );
-        final studentIds = enrollmentRows
-            .map((row) => row['studentId'] as String?)
-            .whereType<String>()
-            .toList();
-        final studentRows = studentIds.isEmpty
-            ? <Map<String, dynamic>>[]
-            : await client.students.list(entitiesByIds(studentIds));
-        final resultRows = await client.results.list({
+  @override
+  Future<void> onClose() async {
+    _abort?.complete();
+    _abort = null;
+    await super.onClose();
+  }
+
+  Future<void> load({bool more = false}) async {
+    if (isClosed || (more && (loading.value || nextCursor.value == null)))
+      return;
+    _abort?.complete();
+    final abort = _abort = Completer<void>();
+    bool current() => identical(_abort, abort) && !isClosed;
+    _loading.value = true;
+    _errorMessage.value = '';
+    try {
+      final client = _schoolClient();
+      final previousCount = students.value.length;
+      final rows = <String, ReportCardStudentRow>{
+        if (more)
+          for (final row in students.value) row.studentId: row,
+      };
+      var cursor = more ? nextCursor.value : null;
+      do {
+        final response = await client.getClassReportRoster({
           'classGroupId': classGroupId,
           'periodId': periodId,
-        });
-        final resultByStudent = <String, Map<String, dynamic>>{};
-        for (final row in resultRows) {
-          final studentId = row['studentId'] as String?;
-          if (studentId == null || !reportCardIsGenerated(row)) {
-            continue;
-          }
-          resultByStudent[studentId] = row;
-        }
-        final roster = studentRows.map((row) {
-          final studentId = row['id'] as String;
-          final firstName = row['firstName'] as String? ?? '';
-          final lastName = row['lastName'] as String? ?? '';
-          final fullName = '$firstName $lastName'.trim();
-          final displayName = fullName.isEmpty ? studentId : fullName;
-          final result = resultByStudent[studentId];
-          return ReportCardStudentRow(
-            studentId: studentId,
-            studentName: displayName,
-            studentInitials: personInitials(displayName),
-            photoUrl: row['photoUrl'] as String?,
-            reportCardId: result?['id'] as String?,
-            status: result?['status'] as String?,
-            overallAverage: (result?['overallAverage'] as num?)?.toDouble(),
-            grading: (result?['grading'] as Map?)?.cast<String, dynamic>(),
-            aggregateLabel: result?['aggregateLabel'] as String?,
-            classSize: (result?['classSize'] as num?)?.toInt(),
-            rank: (result?['rank'] as num?)?.toInt(),
-            hasComment: (result?['teacherComment'] as String? ?? '')
-                .trim()
-                .isNotEmpty,
+          'cursor': ?cursor,
+        }, abortTrigger: abort.future);
+        if (!current()) return;
+        for (final pupil in (response['items'] as List).cast<Map>()) {
+          final id = pupil['studentId'] as String;
+          final name = pupil['studentName'] as String;
+          final report = pupil['report'] as Map?;
+          rows[id] = ReportCardStudentRow(
+            studentId: id,
+            studentName: name,
+            studentInitials: personInitials(name),
+            photoUrl: pupil['photoUrl'] as String?,
+            reportCardId: report?['id'] as String?,
+            status: report?['status'] as String?,
+            overallAverage: (report?['overallAverage'] as num?)?.toDouble(),
+            grading: (report?['grading'] as Map?)?.cast<String, dynamic>(),
+            classSize: report?['classSize'] as int?,
+            rank: report?['rank'] as int?,
+            hasComment: report?['hasComment'] == true,
           );
-        }).toList()..sort((a, b) => a.studentName.compareTo(b.studentName));
-        students(roster);
-      } on Object catch (error) {
-        errorMessage(systemL10n().couldNotLoadReportCardRoster('$error'));
-        students(const []);
+        }
+        cursor = response['nextCursor'] as String?;
+      } while (!more && cursor != null && rows.length < previousCount);
+      _students.value = rows.values.toList();
+      _nextCursor.value = cursor;
+    } on Object catch (error) {
+      if (!current()) return;
+      if (error is ApiError && [400, 401, 403, 404].contains(error.status)) {
+        _students.value = const [];
+        _nextCursor.value = null;
       }
-    });
+      _errorMessage.value = systemL10n().couldNotLoadReportCardRoster('$error');
+    } finally {
+      if (current()) {
+        _abort = null;
+        _loading.value = false;
+      }
+    }
   }
 }
 
@@ -297,30 +308,36 @@ class LiveReportCardCommentController extends LevitController
   final SchoolClientFactory _schoolClient;
   final TeacherOutboxStore _outboxStore;
 
-  final studentName = LxVar('');
-  final fields = LxVar<List<ReportCardCommentField>>(const []);
-  final errorMessage = LxVar('');
-  final saveMessage = LxVar('');
-  final isReadOnly = LxVar(false);
-  final correctionRequired = LxVar(false);
+  final _studentName = LxVar('');
+  late final studentName = _studentName.asReadable;
+  final _fields = LxVar<List<ReportCardCommentField>>(const []);
+  late final fields = _fields.asReadable;
+  final _errorMessage = LxVar('');
+  late final errorMessage = _errorMessage.asReadable;
+  final _saveMessage = LxVar('');
+  late final saveMessage = _saveMessage.asReadable;
+  final _isReadOnly = LxVar(false);
+  late final isReadOnly = _isReadOnly.asReadable;
+  final _correctionRequired = LxVar(false);
+  late final correctionRequired = _correctionRequired.asReadable;
   Map<String, dynamic>? _resultRow;
   Map<String, dynamic>? _eligibility;
 
   @override
   void onInit() {
     super.onInit();
-    autoDispose(studentName);
-    autoDispose(fields);
-    autoDispose(errorMessage);
-    autoDispose(saveMessage);
-    autoDispose(isReadOnly);
-    autoDispose(correctionRequired);
+
     unawaited(load());
   }
 
+  int _readGeneration = 0;
+
   Future<void> load() async {
-    errorMessage('');
-    await runTask(() async {
+    if (isClosed) return;
+    final generation = ++_readGeneration;
+    bool current() => !isClosed && generation == _readGeneration;
+    _errorMessage.value = '';
+    await runLatestOrNull('load', (task) async {
       try {
         final client = _schoolClient();
         final results = await client.results.list({
@@ -328,20 +345,14 @@ class LiveReportCardCommentController extends LevitController
           'periodId': periodId,
           'studentId': studentId,
         });
+        task.throwIfCancelled();
+        if (!current()) return;
         final result = results.where(reportCardIsGenerated).firstOrNull;
         if (result == null) {
-          errorMessage(systemL10n().reportCardNotFound);
-          fields(const []);
+          _errorMessage.value = systemL10n().reportCardNotFound;
+          _fields.value = const [];
           return;
         }
-        _resultRow = result;
-        final pupil = await client.students.get(studentId);
-        if (isClosed) return;
-        studentName(
-          '${pupil['firstName'] ?? ''} ${pupil['lastName'] ?? ''}'.trim(),
-        );
-        correctionRequired(result['status'] == 'published');
-        isReadOnly(false);
         final homeroomClassGroupIds = _teacherContext.assignments.value
             .where((assignment) => assignment.isHomeroom)
             .map((assignment) => assignment.classGroupId)
@@ -363,25 +374,35 @@ class LiveReportCardCommentController extends LevitController
                       : subjectId == null || f.classSubjectId == subjectId,
                 )
                 .toList();
-        _eligibility = null;
-        if (correctionRequired.value) {
-          _eligibility = await client.runQuery('get-teacher-workflow-state', {
-            'proposal': {
-              'workflow': 'report_comments',
-              'targetId': result['id'],
-              'sections': [
-                for (final field in editableFields)
-                  if (!field.isHomeroom)
-                    {
-                      'sectionId': field.sectionId,
-                      'comment': field.initialComment,
-                    },
-              ],
-              if (editableFields.any((f) => f.isHomeroom))
-                'teacherComment': result['teacherComment'],
-            },
-          });
-        }
+        final published = result['status'] == 'published';
+        final (pupil, eligibility) = await (
+          client.students.get(studentId),
+          published
+              ? client.runQuery('get-teacher-workflow-state', {
+                  'proposal': {
+                    'workflow': 'report_comments',
+                    'targetId': result['id'],
+                    'sections': [
+                      for (final field in editableFields)
+                        if (!field.isHomeroom)
+                          {
+                            'sectionId': field.sectionId,
+                            'comment': field.initialComment,
+                          },
+                    ],
+                    if (editableFields.any((f) => f.isHomeroom))
+                      'teacherComment': result['teacherComment'],
+                  },
+                })
+              : Future<Map<String, dynamic>?>.value(null),
+        ).wait;
+        if (!current()) return;
+        _resultRow = result;
+        _eligibility = eligibility;
+        _studentName.value =
+            '${pupil['firstName'] ?? ''} ${pupil['lastName'] ?? ''}'.trim();
+        _correctionRequired.value = published;
+        _isReadOnly.value = false;
         final official = publishedFields;
         final proposals = activeProposals;
         final initial = [
@@ -397,18 +418,22 @@ class LiveReportCardCommentController extends LevitController
                   field.initialComment,
             ),
         ];
-        isReadOnly(
-          proposals.values.any(
-            (p) => p.status.startsWith(systemL10n().approved),
-          ),
+        _isReadOnly.value = proposals.values.any(
+          (p) => p.status.startsWith(systemL10n().approved),
         );
-        fields(initial);
+        _fields.value = initial;
         if (!isReadOnly.value) {
-          await _restoreDraft(initial, result['id'] as String);
+          await _restoreDraft(initial, result['id'] as String, current);
+          task.throwIfCancelled();
         }
       } on Object catch (error) {
-        errorMessage(systemL10n().couldNotLoadReportCardComments('$error'));
-        fields(const []);
+        if (!current()) return;
+        _resultRow = null;
+        _eligibility = null;
+        _errorMessage.value = systemL10n().couldNotLoadReportCardComments(
+          '$error',
+        );
+        _fields.value = const [];
       }
     });
   }
@@ -502,31 +527,31 @@ class LiveReportCardCommentController extends LevitController
   Future<void> _restoreDraft(
     List<ReportCardCommentField> editableFields,
     String resultId,
+    bool Function() current,
   ) async {
     final draft = await ReportCardCommentDraftStorage.load(
       prefix: schoolStoragePrefix(_schoolClient()),
       resultId: resultId,
       studentId: _draftOwner,
     );
-    if (draft == null ||
+    if (!current() ||
+        draft == null ||
         draft.baseVersion != (_resultRow?['version'] as num?)?.toInt()) {
       return;
     }
-    fields(
-      editableFields
-          .map(
-            (field) => ReportCardCommentField(
-              sectionId: field.sectionId,
-              label: field.label,
-              kind: field.kind,
-              classSubjectId: field.classSubjectId,
-              initialComment:
-                  draft.commentsBySectionId[field.sectionId] ??
-                  field.initialComment,
-            ),
-          )
-          .toList(),
-    );
+    _fields.value = editableFields
+        .map(
+          (field) => ReportCardCommentField(
+            sectionId: field.sectionId,
+            label: field.label,
+            kind: field.kind,
+            classSubjectId: field.classSubjectId,
+            initialComment:
+                draft.commentsBySectionId[field.sectionId] ??
+                field.initialComment,
+          ),
+        )
+        .toList();
   }
 
   Future<bool> save(
@@ -537,7 +562,7 @@ class LiveReportCardCommentController extends LevitController
     if (result == null || isReadOnly.value) {
       return false;
     }
-    saveMessage('');
+    _saveMessage.value = '';
     _outboxStore.bindContext(teacherOutboxContextForSession(session: _session));
     final resultId = result['id'] as String? ?? '';
     if (correctionRequired.value) {
@@ -595,13 +620,13 @@ class LiveReportCardCommentController extends LevitController
               lastError: '$error',
             ),
           );
-          saveMessage(systemL10n().attendanceSavedLocally);
+          _saveMessage.value = systemL10n().attendanceSavedLocally;
           return true;
         }
-        saveMessage(systemL10n().workflowCorrectionPending);
+        _saveMessage.value = systemL10n().workflowCorrectionPending;
         return true;
       } on Object {
-        saveMessage(systemL10n().commentCorrectionFailed);
+        _saveMessage.value = systemL10n().commentCorrectionFailed;
         return false;
       }
     }
@@ -615,7 +640,7 @@ class LiveReportCardCommentController extends LevitController
         )
         .toList();
     if (queued.any((entry) => !teacherOutboxEntryIsReplayable(entry))) {
-      saveMessage(systemL10n().mutationConflict);
+      _saveMessage.value = systemL10n().mutationConflict;
       return false;
     }
     final version = reportCommentNextVersion(
@@ -682,11 +707,9 @@ class LiveReportCardCommentController extends LevitController
               : TeacherOutboxState.conflict,
         ),
       );
-      saveMessage(
-        retryable
-            ? systemL10n().attendanceSavedLocally
-            : systemL10n().theReportCardHasChangedReloadItAnd,
-      );
+      _saveMessage.value = retryable
+          ? systemL10n().attendanceSavedLocally
+          : systemL10n().theReportCardHasChangedReloadItAnd;
       return retryable;
     }
   }

@@ -4,8 +4,6 @@ import 'package:levit_flutter/levit_flutter.dart';
 
 import '../../ui/edaya_brand_logo.dart';
 
-import '../../config/developer_settings_config.dart';
-import '../../config/dev_api_url_settings.dart';
 import 'app_session_controller.dart';
 import 'login_controller.dart';
 import 'passwordless_login_form.dart';
@@ -27,8 +25,8 @@ class LoginPage extends LScopedView<LoginController> {
   final Future<void> Function() onSignInSuccess;
 
   @override
-  LoginController onConfigScope(LevitScope scope) {
-    return scope.put(
+  void onConfigureScope(LevitScope scope) {
+    scope.put<LoginController>(
       () => LoginController(
         authClient: scope.find<AuthClient>(),
         session: scope.find<AppSessionController>(),
@@ -49,7 +47,10 @@ class LoginPage extends LScopedView<LoginController> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 24,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -63,11 +64,8 @@ class LoginPage extends LScopedView<LoginController> {
                     PasswordlessLoginForm(
                       controller: controller,
                       subtitle: subtitle,
+                      showApiSwitcher: !startWithEnrollment,
                     ),
-                    if (DeveloperSettingsConfig.enabled) ...[
-                      const SizedBox(height: 24),
-                      const DevApiUrlSettings(compact: true),
-                    ],
                   ],
                 ),
               ),

@@ -1,6 +1,6 @@
+import 'package:edaya_shared/src/ui/scoped_editor.dart';
 import '../ui/feature_actions.dart';
 import 'dart:math';
-import '../demo/demo_document.dart';
 import '../demo/demo_transport.dart';
 
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
@@ -215,12 +215,18 @@ Future<DocumentIssuanceRecord> requestDocumentIssuance(
   return DocumentIssuanceRecord.fromJson(unwrapIssuance(result));
 }
 
-Future<void> openGrantedDocument(api.SchoolClient client, String id) async {
+Future<void> openGrantedDocument(
+  api.SchoolClient client,
+  String id, {
+  bool Function()? canOpen,
+}) async {
   if (client is DemoSchoolClient) {
     final doc = await client.getDocumentIssuance({'id': id});
-    return showDemoDocument(doc['asset'] as String, doc['title'] as String);
+    if (canOpen?.call() == false) return;
+    return client.openDocument!(doc['asset'] as String, doc['title'] as String);
   }
   final grant = await client.runQuery('grant-document-download', {'id': id});
+  if (canOpen?.call() == false) return;
   final url = grant['downloadUrl'] as String?;
   if (url == null || url.isEmpty) {
     throw StateError('Document download URL was empty');
@@ -254,7 +260,26 @@ Future<DocumentJobResult> downloadReadyIssuance(
   String? templateKey,
   String? studentId,
   String? academicYearId,
+  String? readyIssuanceId,
+  bool Function()? canOpen,
 }) async {
+  if (readyIssuanceId != null) {
+    try {
+      await openGrantedDocument(client, readyIssuanceId, canOpen: canOpen);
+      return canOpen?.call() == false
+          ? const DocumentJobResult.missing()
+          : const DocumentJobResult.opened();
+    } on api.ApiError catch (error) {
+      // An issuance can be replaced or withdrawn between rendering the row and tapping it.
+      final unavailable = switch ((error.status, error.body)) {
+        (403 || 404, _) ||
+        (409, {'code': 'DOCUMENT_DOWNLOAD_FORBIDDEN'}) => true,
+        _ => false,
+      };
+      if (!unavailable) rethrow;
+    }
+  }
+  if (canOpen?.call() == false) return const DocumentJobResult.missing();
   final items = await listDocumentIssuances(
     client,
     studentId: studentId,
@@ -262,9 +287,11 @@ Future<DocumentJobResult> downloadReadyIssuance(
     templateKey: templateKey,
     sourceId: sourceId,
   );
+  if (canOpen?.call() == false) return const DocumentJobResult.missing();
   final ready = items.where((item) => item.isDownloadable).toList();
   if (ready.isNotEmpty) {
-    await openGrantedDocument(client, ready.first.id);
+    await openGrantedDocument(client, ready.first.id, canOpen: canOpen);
+    if (canOpen?.call() == false) return const DocumentJobResult.missing();
     return const DocumentJobResult.opened();
   }
   if (items.any((item) => item.isPending)) {
@@ -357,21 +384,30 @@ class DocumentActionButton extends StatefulWidget {
   State<DocumentActionButton> createState() => _DocumentActionButtonState();
 }
 
-class _DocumentActionButtonState extends State<DocumentActionButton> {
-  bool _busy = false;
+class _DocumentActionButtonDraft {
+  bool busy = false;
+}
+
+class _DocumentActionButtonState
+    extends
+        ScopedEditorState<DocumentActionButton, _DocumentActionButtonDraft> {
+  @override
+  bool get boundToSelection => false;
+  @override
+  _DocumentActionButtonDraft createDraft() => _DocumentActionButtonDraft();
 
   Future<void> _handle() async {
-    if (_busy) {
+    if (draft.busy) {
       return;
     }
-    setState(() => _busy = true);
+    editor.edit((draft) => draft.busy = true);
     try {
       final result = await widget.run();
-      if (mounted) {
+      if (mounted && editor.isCurrent) {
         showDocumentJobSnackBar(context, result);
       }
     } on Object catch (error) {
-      if (mounted) {
+      if (mounted && editor.isCurrent) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text(
@@ -381,23 +417,23 @@ class _DocumentActionButtonState extends State<DocumentActionButton> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _busy = false);
+      if (mounted && editor.isCurrent) {
+        editor.edit((draft) => draft.busy = false);
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildEditor(BuildContext context) {
     if (widget.floating)
       return FeatureActionBar(
         actions: [
-          FeatureAction(widget.label, widget.icon, _busy ? null : _handle),
+          FeatureAction(widget.label, widget.icon, draft.busy ? null : _handle),
         ],
       );
     return FilledButton.tonalIcon(
-      onPressed: _busy ? null : _handle,
-      icon: _busy
+      onPressed: draft.busy ? null : _handle,
+      icon: draft.busy
           ? const SizedBox(
               width: 16,
               height: 16,

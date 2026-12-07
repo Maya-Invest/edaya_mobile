@@ -7,92 +7,146 @@ import 'package:flutter/material.dart';
 import 'package:levit_flutter/levit_flutter.dart';
 import '../../design/components/components.dart';
 import '../../design/spacing.dart';
+import '../../app/formatters.dart';
 import '../../live/entity_queries.dart';
-import '../context/teacher_context_controller.dart';
 
 class TeacherDisciplineController extends LevitController {
   TeacherDisciplineController({
     required this.classId,
     required this.client,
-    required this.teacherId,
+    this.incidentId,
+    this.editFacts = false,
     required this.outbox,
   });
   final String classId;
   final SchoolClientFactory client;
-  final String? teacherId;
+  final String? incidentId;
+  final bool editFacts;
+  final _nextCursor = LxVar<String?>(null);
+  late final nextCursor = _nextCursor.asReadable;
+  final _readFailed = LxVar(false);
+  late final readFailed = _readFailed.asReadable;
+  bool failedContinuation = false;
+  Completer<void>? _abort;
   final TeacherOutboxStore outbox;
-  final incidents = LxVar<List<Map<String, dynamic>>>([]);
-  final students = LxVar<List<Map<String, dynamic>>>([]);
-  final message = LxVar('');
-  final busy = LxVar(false);
+  final _incidents = LxVar<List<Map<String, dynamic>>>([]);
+  late final incidents = _incidents.asReadable;
+  final _students = LxVar<List<Map<String, dynamic>>>([]);
+  late final students = _students.asReadable;
+  final _message = LxVar('');
+  late final message = _message.asReadable;
+  final _busy = LxVar(false);
+  late final busy = _busy.asReadable;
   @override
   void onInit() {
     super.onInit();
-    autoDispose(incidents);
-    autoDispose(students);
-    autoDispose(message);
-    autoDispose(busy);
+
     unawaited(load());
   }
 
-  Future<void> load() async {
-    busy(true);
+  @override
+  Future<void> onClose() async {
+    _abort?.complete();
+    _abort = null;
+    await super.onClose();
+  }
+
+  Future<void> load({bool more = false}) async {
+    if (isClosed || (more && (busy.value || nextCursor.value == null))) return;
+    _abort?.complete();
+    final abort = _abort = Completer<void>();
+    bool current() => identical(_abort, abort) && !isClosed;
+    _busy.value = true;
+    if (readFailed.value) _message.value = '';
+    _readFailed.value = false;
     try {
       final api = client();
-      final enrollments = await api.enrollments.list(
-        activeEnrollmentsForClass(classId),
-      );
-      final ids = enrollments.map((e) => e['studentId'] as String).toList();
-      students(ids.isEmpty ? [] : await api.students.list(entitiesByIds(ids)));
-      final result = <Map<String, dynamic>>[];
-      final namedStudents = {
-        for (final student in students.value) student['id'] as String: student,
-      };
-      final authored = (await api.incidents.listAll({
-        'classGroupId': classId,
-      })).where((incident) => incident['reporterId'] == teacherId).toList();
-      final states = await Future.wait(
-        authored.map(
-          (incident) => api.runQuery('get-teacher-workflow-state', {
-            'proposal': {
-              'workflow': 'discipline',
-              'targetId': incident['id'],
-              'title': incident['title'],
-              'description': incident['description'],
-              'kind': incident['kind'],
-              // The state query returns the canonical, including historical, participants.
-              'studentIds': <String>[],
-            },
-          }),
-        ),
-      );
-      for (var index = 0; index < authored.length; index++) {
-        final incident = authored[index];
-        final eligibility = states[index];
-        for (final student
-            in ((eligibility['context'] as Map)['students'] as List)
-                .cast<Map>()) {
-          namedStudents.putIfAbsent(
-            student['id'] as String,
-            () => {
+      final id = incidentId;
+      if (id != null) {
+        final data = await api.getTeacherIncidentDetail({
+          'classGroupId': classId,
+          'incidentId': id,
+        }, abortTrigger: abort.future);
+        if (!current()) return;
+        final incident = data['incident'] as Map<String, dynamic>;
+        if (incident['id'] != id)
+          throw const FormatException('Unexpected incident');
+        final eligibility = data['eligibility'] as Map<String, dynamic>;
+        final historical = ((eligibility['context'] as Map)['students'] as List)
+            .cast<Map>();
+        final names = <String, Map<String, dynamic>>{
+          for (final student in historical)
+            student['id'] as String: {
               'id': student['id'],
               'firstName': student['name'],
               'lastName': '',
             },
+        };
+        if (editFacts) {
+          final placements = await api.enrollments.listAll(
+            activeEnrollmentsForClass(classId),
           );
+          if (!current()) return;
+          final ids = placements
+              .map((row) => row['studentId'] as String)
+              .toSet()
+              .toList();
+          for (var start = 0; start < ids.length; start += 100) {
+            final rows = await api.students.list({
+              ...entitiesByIds(ids.skip(start).take(100).toList()),
+              r'$limit': 100,
+            });
+            if (!current()) return;
+            for (final row in rows) {
+              names[row['id'] as String] = row;
+            }
+          }
         }
-        result.add({
-          ...incident,
-          'proposal': eligibility['official'],
-          'eligibility': eligibility,
-        });
+        _students.value = names.values.toList();
+        _incidents.value = [
+          {
+            ...incident,
+            'proposal': eligibility['official'],
+            'eligibility': eligibility,
+          },
+        ];
+      } else {
+        final previousCount = incidents.value.length;
+        final rows = more ? [...incidents.value] : <Map<String, dynamic>>[];
+        var cursor = more ? nextCursor.value : null;
+        do {
+          final data = await api.getTeacherIncidents({
+            'classGroupId': classId,
+            'cursor': ?cursor,
+          }, abortTrigger: abort.future);
+          if (!current()) return;
+          rows.addAll((data['items'] as List).cast<Map<String, dynamic>>());
+          cursor = data['nextCursor'] as String?;
+        } while (!more && cursor != null && rows.length < previousCount);
+        _incidents.value = {
+          for (final row in rows) row['id']: row,
+        }.values.toList();
+        _nextCursor.value = cursor;
       }
-      students(namedStudents.values.toList());
-      incidents(result);
     } on Object catch (error) {
-      message('$error');
+      if (!current()) return;
+      if (error is ApiError && [401, 403, 404].contains(error.status)) {
+        _incidents.value = [];
+        _students.value = [];
+        _nextCursor.value = null;
+      }
+      if (more && error is ApiError && error.status == 400) {
+        _incidents.value = [];
+        _nextCursor.value = null;
+      }
+      failedContinuation = more;
+      _readFailed.value = true;
+      _message.value = '$error';
     } finally {
-      busy(false);
+      if (current()) {
+        _abort = null;
+        _busy.value = false;
+      }
     }
   }
 
@@ -134,18 +188,16 @@ class TeacherDisciplineController extends LevitController {
     required bool correction,
   }) async {
     if (busy.value) return false;
-    busy(true);
+    _busy.value = true;
     try {
       await client().runCommand(command, body);
-      message(
-        correction
-            ? systemL10n().workflowCorrectionPending
-            : systemL10n().workflowSynced,
-      );
+      if (isClosed) return true;
+      _message.value = correction
+          ? systemL10n().workflowCorrectionPending
+          : systemL10n().workflowSynced;
     } on Object catch (error) {
       if (!isRetryableTeacherWriteFailure(error)) {
-        message('$error');
-        busy(false);
+        if (!isClosed) _message.value = '$error';
         return false;
       }
       await outbox.enqueue(
@@ -157,9 +209,9 @@ class TeacherDisciplineController extends LevitController {
           lastError: '$error',
         ),
       );
-      message(systemL10n().attendanceSavedLocally);
+      if (!isClosed) _message.value = systemL10n().attendanceSavedLocally;
     } finally {
-      busy(false);
+      if (!isClosed) _busy.value = false;
     }
     await load();
     return true;
@@ -176,19 +228,28 @@ class TeacherDisciplinePage extends LScopedView<TeacherDisciplineController> {
   final String? incidentId, mode;
   final String classId;
   @override
-  TeacherDisciplineController onConfigScope(LevitScope scope) => scope.put(
-    () => TeacherDisciplineController(
-      classId: classId,
-      client: scope.find<SchoolClientFactory>(),
-      teacherId: scope.find<TeacherContextController>().teacherId.value,
-      outbox: scope.find<TeacherOutboxStore>(),
-    ),
-  );
+  void onConfigureScope(LevitScope scope) =>
+      scope.put<TeacherDisciplineController>(
+        () => TeacherDisciplineController(
+          classId: classId,
+          client: scope.find<SchoolClientFactory>(),
+          incidentId: incidentId,
+          editFacts: mode == 'facts',
+          outbox: scope.find<TeacherOutboxStore>(),
+        ),
+      );
   @override
   Widget buildView(
     BuildContext context,
     TeacherDisciplineController controller,
   ) {
+    if (incidentId == null) {
+      return PrototypeDetailScaffold(
+        title: context.tr.workflowDiscipline,
+        fallbackRoute: '/classes/$classId',
+        body: ListView(children: [teacherIncidentRows(context, controller)]),
+      );
+    }
     final rows = controller.incidents.value.where(
       (r) => incidentId == null || r['id'] == incidentId,
     );
@@ -211,6 +272,11 @@ class TeacherDisciplinePage extends LScopedView<TeacherDisciplineController> {
           if (controller.busy.value) const LinearProgressIndicator(),
           if (controller.message.value.isNotEmpty)
             Text(controller.message.value),
+          if (controller.readFailed.value && !controller.busy.value)
+            TextButton(
+              onPressed: controller.load,
+              child: Text(context.tr.retry),
+            ),
           for (final incident in rows) ...[
             SurfaceCard(
               child: WorkspaceColumns(
@@ -286,6 +352,73 @@ class TeacherDisciplinePage extends LScopedView<TeacherDisciplineController> {
   }
 }
 
+Widget teacherIncidentRows(
+  BuildContext context,
+  TeacherDisciplineController controller,
+) {
+  return Column(
+    children: [
+      if (controller.busy.value) const LinearProgressIndicator(),
+      if (controller.message.value.isNotEmpty) Text(controller.message.value),
+      if (controller.incidents.value.isEmpty &&
+          !controller.busy.value &&
+          !controller.readFailed.value)
+        ListTile(title: Text(context.tr.noIncidents)),
+      if (controller.incidents.value.isNotEmpty)
+        ComparisonHeading([context.tr.incident, 'Date', context.tr.status]),
+      for (final row in controller.incidents.value)
+        LayoutBuilder(
+          builder: (context, box) {
+            Future<void> open() async {
+              await context.push(
+                '/incidents/${Uri.encodeComponent(controller.classId)}/${Uri.encodeComponent(row['id'] as String)}',
+              );
+              if (context.mounted) await controller.load();
+            }
+
+            final date = DateTime.tryParse('${row['date']}');
+            final status = switch (row['status']) {
+              'resolved' => context.tr.messagingResolved,
+              'cancelled' => context.tr.feeStatusCancelled,
+              'open' when row['locked'] == true =>
+                context.tr.workflowIncidentTakenOver,
+              'open' => context.tr.familyFeedbackSlotOpen,
+              _ => '—',
+            };
+            return useComparisonRows(context, box.maxWidth)
+                ? ComparisonRow(
+                    cells: [
+                      row['title'] as String,
+                      date == null ? '—' : formatDate(date),
+                      status,
+                    ],
+                    onTap: open,
+                  )
+                : ListTile(
+                    title: Text(row['title'] as String),
+                    subtitle: Text(row['description'] as String? ?? ''),
+                    onTap: open,
+                  );
+          },
+        ),
+      if (!controller.busy.value &&
+          (controller.readFailed.value || controller.nextCursor.value != null))
+        TextButton(
+          onPressed: () => controller.load(
+            more:
+                controller.nextCursor.value != null &&
+                (!controller.readFailed.value || controller.failedContinuation),
+          ),
+          child: Text(
+            controller.readFailed.value
+                ? context.tr.retry
+                : context.tr.showMore,
+          ),
+        ),
+    ],
+  );
+}
+
 class _IncidentFactsForm extends StatefulWidget {
   const _IncidentFactsForm({required this.controller, required this.incident});
   final TeacherDisciplineController controller;
@@ -294,7 +427,22 @@ class _IncidentFactsForm extends StatefulWidget {
   State<_IncidentFactsForm> createState() => _IncidentFactsFormState();
 }
 
-class _IncidentFactsFormState extends State<_IncidentFactsForm> {
+class _IncidentFactsFormDraft {
+  _IncidentFactsFormDraft(this.kind, this.selected);
+  String kind;
+  final Set<String> selected;
+}
+
+class _IncidentFactsFormState
+    extends ScopedEditorState<_IncidentFactsForm, _IncidentFactsFormDraft> {
+  @override
+  _IncidentFactsFormDraft createDraft() => _IncidentFactsFormDraft(
+    widget.incident['kind'] as String,
+    Set<String>.from(
+      (widget.incident['proposal'] as Map)['studentIds'] as List,
+    ),
+  );
+
   final reason = TextEditingController();
   bool get locked => (widget.incident['eligibility'] as Map)['locked'] == true;
   late final title = TextEditingController(
@@ -303,10 +451,7 @@ class _IncidentFactsFormState extends State<_IncidentFactsForm> {
   late final description = TextEditingController(
     text: widget.incident['description'] as String? ?? '',
   );
-  late String kind = widget.incident['kind'] as String;
-  late final selected = Set<String>.from(
-    (widget.incident['proposal'] as Map)['studentIds'] as List,
-  );
+
   @override
   void dispose() {
     reason.dispose();
@@ -316,7 +461,7 @@ class _IncidentFactsFormState extends State<_IncidentFactsForm> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget buildEditor(BuildContext context) => AlertDialog(
     scrollable: true,
     title: Text(context.tr.workflowDiscipline),
     content: Column(
@@ -337,7 +482,7 @@ class _IncidentFactsFormState extends State<_IncidentFactsForm> {
           ),
         ),
         DropdownButton<String>(
-          value: kind,
+          value: draft.kind,
           isExpanded: true,
           items: [
             for (final value in [
@@ -356,7 +501,7 @@ class _IncidentFactsFormState extends State<_IncidentFactsForm> {
                 }),
               ),
           ],
-          onChanged: (value) => setState(() => kind = value!),
+          onChanged: (value) => editor.edit((draft) => draft.kind = value!),
         ),
         if (locked)
           TextField(
@@ -364,17 +509,17 @@ class _IncidentFactsFormState extends State<_IncidentFactsForm> {
             decoration: InputDecoration(
               labelText: context.tr.marksCorrectionReason,
             ),
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => editor.edit((draft) {}),
           ),
         for (final student in widget.controller.students.value)
           CheckboxListTile(
             title: Text('${student['firstName']} ${student['lastName']}'),
-            value: selected.contains(student['id']),
-            onChanged: (value) => setState(() {
+            value: draft.selected.contains(student['id']),
+            onChanged: (value) => editor.edit((draft) {
               if (value == true) {
-                selected.add(student['id'] as String);
+                draft.selected.add(student['id'] as String);
               } else {
-                selected.remove(student['id']);
+                draft.selected.remove(student['id']);
               }
             }),
           ),
@@ -398,8 +543,8 @@ class _IncidentFactsFormState extends State<_IncidentFactsForm> {
                   'description': description.text.trim().isEmpty
                       ? null
                       : description.text,
-                  'kind': kind,
-                  'studentIds': selected.toList(),
+                  'kind': draft.kind,
+                  'studentIds': draft.selected.toList(),
                 };
                 final saved = await widget.controller.save(
                   widget.incident,
@@ -426,7 +571,9 @@ class _FollowUpForm extends StatefulWidget {
   State<_FollowUpForm> createState() => _FollowUpFormState();
 }
 
-class _FollowUpFormState extends State<_FollowUpForm> {
+class _FollowUpFormState extends ScopedEditorState<_FollowUpForm, String> {
+  @override
+  String createDraft() => '';
   final text = TextEditingController();
   @override
   void dispose() {
@@ -435,12 +582,12 @@ class _FollowUpFormState extends State<_FollowUpForm> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget buildEditor(BuildContext context) => AlertDialog(
     title: Text(context.tr.workflowFollowUp),
     content: TextField(
       controller: text,
       maxLines: 4,
-      onChanged: (_) => setState(() {}),
+      onChanged: editor.replace,
     ),
     actions: [
       TextButton(
@@ -448,14 +595,16 @@ class _FollowUpFormState extends State<_FollowUpForm> {
         child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
       ),
       FilledButton(
-        onPressed: text.text.trim().isEmpty
+        onPressed: draft.trim().isEmpty
             ? null
             : () async {
+                if (!editor.isCurrent) return;
                 final saved = await widget.controller.followUp(
                   widget.incidentId,
-                  text.text,
+                  draft,
                 );
-                if (saved && context.mounted) Navigator.pop(context);
+                if (saved && context.mounted && editor.isCurrent)
+                  Navigator.pop(context);
               },
         child: Text(context.tr.save),
       ),

@@ -166,14 +166,12 @@ void _teacherPortalSuite(TeacherPortalProfile profile) {
         },
       );
 
-      test(
-        '[api.teacher.${profile.kind.name}.class-subjects-resolve-for-subject-assignments] class subjects resolve for subject assignments',
-        () {
-          if (profile.kind == TeacherPortalKind.subject) {
-            expect(context.classSubjects, isNotEmpty);
-          }
-        },
-      );
+      if (profile.kind == TeacherPortalKind.subject) {
+        test(
+          '[api.teacher.subject.class-subjects-resolve-for-subject-assignments] class subjects resolve for subject assignments',
+          () => expect(context.classSubjects, isNotEmpty),
+        );
+      }
     });
 
     group('calendar / planning', () {
@@ -296,12 +294,8 @@ void _teacherPortalSuite(TeacherPortalProfile profile) {
             final lesson = await owner.schoolClient.lessonSessions.get(
               probe!.lessonSessionId,
             );
-            final id = fixtureId('api-attendance-call');
-            await owner.schoolClient.lessonSessions.save({
-              ...lesson,
-              'id': id,
-              'sessionNote': null,
-            });
+            final id =
+                (await createLessonFixture(owner, lesson))['id'] as String;
             await recordLessonAttendance(
               session.schoolClient,
               lessonSessionId: id,

@@ -1,3 +1,4 @@
+import '../../../tooling/flutter_integration/levit_fixtures.dart';
 import 'dart:async';
 
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
@@ -11,11 +12,24 @@ import 'package:edaya_guardian_v2/features/scolarite/subject_logbook_controller.
 import 'package:edaya_guardian_v2/features/my_students/linked_student.dart';
 import 'package:edaya_shared/edaya_shared.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:levit_flutter/levit_flutter.dart';
+import 'package:levit_flutter/levit_testing.dart';
 
 class _Students implements StudentContextController {
   @override
   final activeStudent = LxVar<LinkedStudent?>(child('first'));
+  @override
+  final isLoading = LxVar(false);
+  @override
+  GuardianPupilSelection? get verifiedSelection => activeStudentId == null
+      ? null
+      : (
+          accountId: 'account',
+          schoolId: 'school',
+          guardianId: 'guardian',
+          academicYearId: 'year',
+          studentId: activeStudentId!,
+        );
+
   @override
   String? get activeStudentId => activeStudent.value?.id;
   @override
@@ -100,13 +114,17 @@ class _LogbookTransport implements api.Transport {
 }
 
 class _DetailTransport implements api.Transport {
+  final abortedStudents = <String>[];
   final pending = <Completer<Map<String, dynamic>>>[];
   Map<String, dynamic> lesson(String title) => {
-    'id': 'session',
-    'displayLabel': title,
-    'classSubjectId': 'music',
-    'startsAt': '2026-10-01T10:00:00Z',
-    'endsAt': '2026-10-01T11:00:00Z',
+    'occurrence': {
+      'id': 'session',
+      'kind': 'lesson',
+      'title': title,
+      'classSubjectId': 'music',
+      'startsAt': '2026-10-01T10:00:00Z',
+      'endsAt': '2026-10-01T11:00:00Z',
+    },
   };
   @override
   Future<T> request<T>(
@@ -114,25 +132,17 @@ class _DetailTransport implements api.Transport {
     String path, {
     api.TransportRequestOptions? options,
   }) async {
-    if (path.endsWith('/lesson-sessions/session')) {
-      if (pending.length >= 2) return lesson('second') as T;
-      final response = Completer<Map<String, dynamic>>();
-      pending.add(response);
-      return await response.future as T;
-    }
-    if (path.endsWith('/get-student-session-history') ||
-        path.endsWith('/get-student-timetable')) {
-      return {
-            'entries': [
-              {'id': 'session'},
-            ],
-            'events': [
-              {'id': 'session'},
-            ],
-          }
-          as T;
-    }
-    return <Map<String, dynamic>>[] as T;
+    expect(method, 'GET');
+    final uri = Uri.parse(path);
+    expect(uri.path, '/core/guardian/calendar/occurrence');
+    unawaited(
+      options!.abortTrigger!.then(
+        (_) => abortedStudents.add(uri.queryParameters['studentId']!),
+      ),
+    );
+    final response = Completer<Map<String, dynamic>>();
+    pending.add(response);
+    return await response.future as T;
   }
 }
 
@@ -177,14 +187,17 @@ void main() {
     () async {
       final transport = _LogbookTransport();
       final students = _Students();
-      final controller = SubjectLogbookController(
-        subject: 'two',
-        byId: true,
-        studentContext: students,
-        schoolClient: () => api.createSchoolClient(transport),
+      final controllerScope = LevitTestScope();
+      final controller = controllerScope.put(
+        () => SubjectLogbookController(
+          subject: 'two',
+          byId: true,
+          studentContext: students,
+          schoolClient: () => api.createSchoolClient(transport),
+        ),
       );
-      controller.onInit();
-      addTearDown(controller.onClose);
+      addTearDown(controllerScope.close);
+
       await until(
         () =>
             transport.sessionReads.isNotEmpty ||
@@ -202,16 +215,21 @@ void main() {
     () async {
       final students = _Students();
       final transport = _DetailTransport();
-      final controller = SessionDetailController(
-        sessionId: 'session',
-        studentContext: students,
-        schoolClient: () => api.createSchoolClient(transport),
+      final controllerScope = LevitTestScope();
+      final controller = controllerScope.put(
+        () => SessionDetailController(
+          sessionId: 'session',
+          academicYear: _Year(),
+          studentContext: students,
+          schoolClient: () => api.createSchoolClient(transport),
+        ),
       );
-      controller.onInit();
-      addTearDown(controller.onClose);
+      addTearDown(controllerScope.close);
+
       await until(() => transport.pending.length == 1);
-      students.activeStudent(child('second'));
+      students.activeStudent.fixture = child('second');
       await until(() => transport.pending.length == 2);
+      await until(() => transport.abortedStudents.contains('first'));
       transport.pending[1].complete(transport.lesson('second'));
       await until(() => controller.session.value != null);
       transport.pending[0].complete(transport.lesson('first'));
@@ -226,7 +244,7 @@ void main() {
       '${home ? 'home' : 'calendar'} keeps the selected child timetable when earlier requests finish last',
       () async {
         final students = _Students();
-        if (!home) students.isEnrolled(false);
+        if (!home) students.isEnrolled.fixture = false;
         final year = _Year();
         final transport = _Transport();
         final calendar = CalendarController(
@@ -240,11 +258,12 @@ void main() {
           session: _Session(),
           schoolClient: () => api.createSchoolClient(transport),
         );
-        final controller = home ? dashboard : calendar;
-        controller.onInit();
-        addTearDown(controller.onClose);
+        final controllerScope = LevitTestScope();
+        controllerScope.put<LevitController>(() => home ? dashboard : calendar);
+        addTearDown(controllerScope.close);
+
         await until(() => transport.pending.length == 1);
-        students.activeStudent(child('second'));
+        students.activeStudent.fixture = child('second');
         await until(() => transport.pending.length == 2);
         transport.pending[1].complete(timetable('music'));
         List<String> ids() => home
@@ -259,7 +278,7 @@ void main() {
         expect(transport.students, ['first', 'second']);
         expect(ids(), ['music']);
         if (!home) expect(calendar.dataStatus, DataStatus.ready);
-        students.activeStudent(null);
+        students.activeStudent.fixture = null;
         await until(() => ids().isEmpty);
       },
     );

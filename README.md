@@ -2,6 +2,66 @@
 
 Flutter monorepo for the EDaya mobile apps, managed with [Melos](https://melos.invertase.dev/) and [pub workspaces](https://dart.dev/tools/pub/workspaces).
 
+## Inspect a demo with Levit
+
+Only the debug entry points in `apps/*/lib/main_inspect.dart` attach
+[DevTools](https://pub.dev/packages/levit_devtools/versions/0.1.0) and optional
+[MCP](https://pub.dev/packages/levit_mcp/versions/0.1.0) telemetry.
+They start or resume the device's ordinary offline demo. Use synthetic data
+only, including photos and drafts. Leaving the demo stops inspection before
+erasing the demo and enabling live sign-in. Restart the inspection launch to
+reconnect. The normal entry points, background handlers, profile builds and
+store builds do not attach either transport.
+
+### DevTools
+
+Run `flutter pub get` in the mobile root. Choose **Guardian demo · Levit
+DevTools** or **Teacher demo · Levit DevTools** in VS Code. From a terminal,
+run the following in either app directory.
+
+```sh
+flutter run --debug -t lib/main_inspect.dart
+```
+
+Open Flutter's DevTools link, enable **levit_devtools** under Extensions and
+select State Explorer, Tasks or Timeline. No MCP client is needed.
+
+### MCP
+
+1. Start **edaya-levit** in VS Code using **MCP: List Servers**. Other stdio
+   clients can run `sh` with the absolute path to `tooling/levit-mcp.sh` as
+   its argument. The client needs Dart, OpenSSL and a POSIX shell on its path.
+   Start only one client for both apps. To use a single Codex CLI session
+   instead, run this from the mobile root.
+
+   ```sh
+   codex -c 'mcp_servers.edaya_levit.command="sh"' \
+     -c "mcp_servers.edaya_levit.args=[\"$PWD/tooling/levit-mcp.sh\"]"
+   ```
+
+2. On Android, forward the device's loopback port to the host with
+   `adb -s DEVICE_ID reverse tcp:19210 tcp:19210`. The iOS simulator shares
+   host loopback. On physical iOS use DevTools only.
+3. Choose the app's **Levit DevTools + MCP** launch or run the following
+   in its app directory.
+
+   ```sh
+   flutter run --debug -t lib/main_inspect.dart \
+     --dart-define-from-file=../../.dart_tool/edaya-levit.json
+   ```
+
+4. Call `list_sessions`. Use the connected `edaya-guardian-demo` or
+   `edaya-teacher-demo` session ID with `inspect_scope_tree`,
+   `inspect_task_tree`, `query_timeline` or `diagnose_runtime`.
+
+The relay listens only on `127.0.0.1:19210`. The launcher generates a random
+token in a private, gitignored file on first start. The token is embedded in
+the MCP debug build. Keep the file and build private. If the file is missing,
+start the server first. Stop the client to discard its retained session
+history. To rotate credentials, stop the apps and client, remove
+`.dart_tool/edaya-levit.json`, then restart the client and rebuild the apps.
+Remove Android forwarding with `adb -s DEVICE_ID reverse --remove tcp:19210`.
+
 ## Releases
 
 Android and iOS releases build `apps/guardian` and `apps/teacher`. Pushes to `staging` build against the staging API for Google Play internal testing and TestFlight. Pushes to `main` build against the production API for Google Play production review and Apple App Review. See [CI setup](docs/reference/ci-setup.md), [Google Play](docs/reference/google-play-releases.md), and [Apple release credentials](docs/reference/apple-releases.md).
@@ -56,7 +116,7 @@ melos bootstrap
 
 Cross-app Flutter code used by guardian and teacher:
 
-- **Config** — `ApiBaseUrlConfig` (compile-time `--dart-define=API_URL` plus runtime override in all build modes), `DevApiUrlSettings`, `DeveloperSettingsConfig`
+- **Config** — `ApiBaseUrlConfig` resolves the build's `API_URL`. `DeveloperSettingsConfig.production` controls whether `DevApiUrlSettings` can override it.
 - **UI** — `PersonAvatar`, `DataState`, `RouteErrorPage`, `AccountSheetBody`, `ModalBottomSheetPage`, `AppTheme`
 - **App scaffolding** — `EdayaAppRoot`, `EdayaRootScope`, `EdayaRouterRefresh`, `registerEdayaDependencies`, `createEdayaSchoolClient`
 - **Auth** — `AuthSessionStorage`, `AppSessionController`, `AppBootstrapController`, `LoginPage` / `LoginController`
@@ -134,9 +194,11 @@ The guardian inbox queries the selected guardian profile and school together wit
 
 ## Local development
 
+See the [mobile run and build variable reference](docs/reference/mobile-run-build-variables.md) for the Guardian and Teacher build matrix, Dart defines, release inputs and local test settings.
+
 ### API URL
 
-Both apps default to `https://staging.api.edayaplus.com`. For local development, select the machine-local API explicitly:
+Both apps default to `https://staging.api.edayaplus.com`, except Teacher in debug mode on an iOS simulator, which defaults to `http://localhost:9999`. Use the following endpoints for local development and staging.
 
 | Target | API URL |
 |--------|---------|
@@ -154,11 +216,18 @@ flutter run --dart-define=API_URL=https://staging.api.edayaplus.com
 
 Run these Flutter commands from `apps/guardian` or `apps/teacher`. Use an explicit staging URL when targeting staging.
 
-The login and account screens expose **Developer settings** in all build modes (including production) to change the API URL at runtime (persisted in `SharedPreferences`). Presets include local, staging, and production. Restart the app after saving.
+| Build | `PRODUCTION` | API switcher on login |
+|---|---|---|
+| Local debug | Defaults to `false` | Visible |
+| Staging TestFlight and Google Play internal testing | `false` | Visible |
+| Public App Store and Google Play | `true` | Hidden |
+| Manual profile or release | Defaults to `true` | Hidden by default |
+
+To run a local release build with the picker, use `flutter run --release --dart-define=PRODUCTION=false` from either app directory. On the login screen, open **Developer settings**, choose a preset or enter a URL, and tap **Save**. The app remembers the selection and starts a fresh sign-in against that API immediately. **Reset default** restores the build's URL. Production builds ignore saved overrides. The account-screen picker is available only in non-production debug builds.
 
 ### Dev credentials
 
-Use the backend `bun repo dev` server for local captured email, WhatsApp and SMS. Teacher_v2 debug builds fill the verification field automatically when the local server advertises test OTP access. Tap Verify to submit. Web and other Flutter clients use explicit Show test code and Copy controls with `PUBLIC_TEST_OTP_ACCESS=true` or `--dart-define=TEST_OTP_ACCESS=true` respectively. CI uses the separate internal testing composition and a private captured mailbox; normal staging/production builds omit testing access.
+Use the backend `bun repo dev` server for local captured email, WhatsApp and SMS. Both apps provide **Enter test code** to fill the input on tap. Tap Verify separately. Teacher enables discovery in debug by default, and Guardian opts in with `TEST_OTP_ACCESS=true`. CI uses the separate internal testing composition and a private captured mailbox; normal staging/production builds omit testing access.
 
 | App | Email define | Default |
 |-----|--------------|---------|
@@ -215,7 +284,7 @@ Shared integration tests live in `tooling/integration_tests`. They use `edaya_au
 
 **PR CI** resolves one backend destination commit, generates both contracts, starts that exact backend and runs API, guardian and teacher integrations. `BACKEND_CHECKOUT_TOKEN` needs backend contents:read. See [CI setup](docs/reference/ci-setup.md).
 
-Use the backend `bun repo dev` server for local captured email, WhatsApp and SMS. Teacher_v2 debug builds fill the verification field automatically when the local server advertises test OTP access. Tap Verify to submit. Web and other Flutter clients use explicit Show test code and Copy controls with `PUBLIC_TEST_OTP_ACCESS=true` or `--dart-define=TEST_OTP_ACCESS=true` respectively. CI uses the separate internal testing composition and a private captured mailbox; normal staging/production builds omit testing access.
+Use the backend `bun repo dev` server for local captured email, WhatsApp and SMS. Both apps provide **Enter test code** to fill the input on tap. Tap Verify separately. Teacher enables discovery in debug by default, and Guardian opts in with `TEST_OTP_ACCESS=true`. CI uses the separate internal testing composition and a private captured mailbox; normal staging/production builds omit testing access.
 
 ```bash
 # With local API on :9999 and demo teacher seeded

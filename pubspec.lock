@@ -249,6 +249,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.7"
+  dart_mcp:
+    dependency: transitive
+    description:
+      name: dart_mcp
+      sha256: "852b51da915d679be8d051e2e3b6c68ed19fe685f1c676bb35272a2d73ceac7a"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.5.2"
   dart_style:
     dependency: transitive
     description:
@@ -780,6 +788,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.12.0"
+  json_rpc_2:
+    dependency: transitive
+    description:
+      name: json_rpc_2
+      sha256: "82dfd37d3b2e5030ae4729e1d7f5538cbc45eb1c73d618b9272931facac3bec1"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.1.0"
   leak_tracker:
     dependency: transitive
     description:
@@ -808,50 +824,74 @@ packages:
     dependency: transitive
     description:
       name: levit_dart
-      sha256: "98ca770bcb560c23ae99fb3100fa0020e4b9edcd514ccfaedc6d3a430f03845b"
+      sha256: "239b73f8cb928c7699e1fd9c05e09fbfc0580510619b2b10b3f5dcfb5dfba000"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.9"
+    version: "0.1.0"
   levit_dart_core:
     dependency: transitive
     description:
       name: levit_dart_core
-      sha256: "25eeffd0d6fbbe4c8e637f52b02367a6954d1841bb2628e7c2795de1b13f5e8d"
+      sha256: "04db179762e42fdc7049febf95f800e8d599252cc7138c2b135ffff5f3421429"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.9"
+    version: "0.1.0"
+  levit_devtools:
+    dependency: transitive
+    description:
+      name: levit_devtools
+      sha256: "080a69ab51953ae97425a40daae0587e9eb27e005aae6ae6870f7d89b7bf03d0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   levit_flutter:
     dependency: transitive
     description:
       name: levit_flutter
-      sha256: "0e8fd26ab933d9de21c4ceef0eb0d768cbaa87bf19ea4b30f0dfd8a21722cde2"
+      sha256: "73ddbe7759b5cae68e5f34700ac9e77875276597a8ef94e83b5bd72ee76ab7eb"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.9"
+    version: "0.1.0"
   levit_flutter_core:
     dependency: transitive
     description:
       name: levit_flutter_core
-      sha256: "1990f80a0b8cefc3d17827c862a18246850b7205fe315da8d344a438f9f274d5"
+      sha256: "1a021ebc62310520f7f8d4396b702ffe832d310a350364d108cdabcfc10467e8"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.9"
+    version: "0.1.0"
+  levit_mcp:
+    dependency: "direct dev"
+    description:
+      name: levit_mcp
+      sha256: "3b0b44691201d83f616a3ebf231f663a42b15cde2eb948ca35c4f23516b08c9d"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
+  levit_monitor:
+    dependency: transitive
+    description:
+      name: levit_monitor
+      sha256: fbb735bdecf8340a5de9bb417e99f9b0a877fd783235c8090a6ed34fe6388c40
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   levit_reactive:
     dependency: transitive
     description:
       name: levit_reactive
-      sha256: "5008f6c7d9c6c51cd7f491c71a9ad97f3e528850677beea91dee53a3ffb15119"
+      sha256: "13592f087dcb8f8efd9e9484cdcb475a27f19d5a1c34817727280bc2ed2fa49b"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.9"
+    version: "0.1.0"
   levit_scope:
     dependency: transitive
     description:
       name: levit_scope
-      sha256: "52072443b349d7202aaac15bd9caddaa0ba09a561b069f5d25d4472fd2a6dd7d"
+      sha256: bd78a27d6f136465acf7c816c0e99b2fbb9fb539ac94fc8ea9385dff3ae8e599
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.9"
+    version: "0.1.0"
   lints:
     dependency: transitive
     description:

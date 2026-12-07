@@ -1,40 +1,5 @@
-# Agent instructions
+# Mobile Levit guidance
 
-When building, refactoring, reviewing, or explaining Levit code in this
-repository, follow the project LLM guidance before improvising patterns.
+Read [the short guide](./LLM-Short.txt) first and [the lifetime and async guide](./LLM.txt) before changing scope boundaries. Use the published 0.1.0 APIs and examples in the [Flutter kit](https://pub.dev/packages/levit_flutter/versions/0.1.0). The mobile workspace guidance and UI specifications still apply.
 
-## Which doc to read
-
-| Situation | Document |
-| :-- | :-- |
-| Routine edits, quick orientation | [`LLM-Short.txt`](./LLM-Short.txt) |
-| Scopes, stores, async DI, middleware, unfamiliar APIs | [`LLM.txt`](./LLM.txt) |
-| Architecture rationale and tradeoffs | [`WHY_LEVIT.md`](https://github.com/atoumbre/levit/blob/main/WHY_LEVIT.md) |
-| Runnable reference patterns | [`examples/`](https://github.com/atoumbre/levit/blob/main/examples/) |
-| Public API details | Inline DartDoc + package READMEs |
-
-Start with `LLM-Short.txt`. Open `LLM.txt` when the short doc is not enough.
-
-## Core rules (always)
-
-1. Identify the lifetime boundary first (app, route, feature, subtree, test).
-2. Prefer kit imports: `levit_flutter` (Flutter) or `levit` (pure Dart).
-3. In Flutter widgets, resolve deps with `context.levit.find` — not bare
-   `Levit.find` when an `LScope` is in the tree.
-4. Call `Levit.enableAutoLinking()` in Flutter `main()` before `runApp`.
-5. Keep business logic in controllers/stores; keep widgets thin.
-6. Prefer reading reactives in `buildView` when `autoWatch` is true; use
-   focused `LWatch` only for subtrees. Prefer `showLevitModalBottomSheet` /
-   `showLevitDialog` for imperative overlays that resolve scoped deps.
-
-## Repo checks
-
-```bash
-melos run format
-melos run analyze --no-select
-melos run test --no-select
-melos run test:flutter --no-select
-melos run ci --no-select
-```
-
-When changing public APIs, update DartDoc and the relevant package README.
+Run `dart run melos run verify` from the mobile root. This includes a native analyzer plugin check, unit and widget tests. Run the affected isolated integration journeys and both mode-switch tests when changing ownership. Update examples when changing a public interface.

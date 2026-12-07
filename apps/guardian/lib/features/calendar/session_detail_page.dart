@@ -13,26 +13,28 @@ import '../../mock/mock_mappers.dart';
 import '../../mock/mock_store.dart';
 import '../context/store_bound_controller.dart';
 import '../context/student_context_controller.dart';
+import '../context/academic_year_controller.dart';
 import 'models/logbook_entry.dart';
 import 'session_detail_controller.dart';
 
 HomeDayCategory _categoryForKind(String kind) {
   return switch (kind) {
-    'activity' => HomeDayCategory.activity,
     'assessment' => HomeDayCategory.assessment,
     _ => HomeDayCategory.lesson,
   };
 }
 
 class SessionDetailPage extends StatelessWidget {
-  const SessionDetailPage({super.key, required this.sessionId});
+  const SessionDetailPage({super.key, required this.sessionId, this.kindHint});
+
+  final String? kindHint;
 
   final String sessionId;
 
   @override
   Widget build(BuildContext context) {
     if (prototypeIsLive(context)) {
-      return _LiveSessionDetailPage(sessionId: sessionId);
+      return _LiveSessionDetailPage(sessionId: sessionId, kindHint: kindHint);
     }
     return _MockSessionDetailPage(sessionId: sessionId);
   }
@@ -44,8 +46,10 @@ class _MockSessionDetailPage extends LScopedView<StoreBoundController> {
   final String sessionId;
 
   @override
-  StoreBoundController onConfigScope(LevitScope scope) {
-    return scope.put(() => StoreBoundController(scope.find<MockStore>()));
+  void onConfigureScope(LevitScope scope) {
+    scope.put<StoreBoundController>(
+      () => StoreBoundController(scope.find<MockStore>()),
+    );
   }
 
   @override
@@ -64,7 +68,6 @@ class _MockSessionDetailPage extends LScopedView<StoreBoundController> {
     final textTheme = Theme.of(context).textTheme;
     final logbook = controller.store.logbookForSession(sessionId);
     final assessment = controller.store.assessmentForSession(sessionId);
-    final activity = controller.store.activityForSession(sessionId);
 
     return PrototypeDetailScaffold(
       fallbackRoute: '/calendar',
@@ -96,14 +99,12 @@ class _MockSessionDetailPage extends LScopedView<StoreBoundController> {
                       label: switch (category) {
                         HomeDayCategory.lesson =>
                           context.tr.timetableSessionKindLesson,
-                        HomeDayCategory.activity =>
-                          context.tr.timetableSessionKindActivity,
+
                         HomeDayCategory.assessment =>
                           context.tr.timetableSessionKindAssessment,
                       },
                       tone: switch (category) {
                         HomeDayCategory.lesson => SemanticTone.info,
-                        HomeDayCategory.activity => SemanticTone.neutral,
                         HomeDayCategory.assessment => SemanticTone.warning,
                       },
                     ),
@@ -139,9 +140,7 @@ class _MockSessionDetailPage extends LScopedView<StoreBoundController> {
             HomeDayCategory.assessment => _MockAssessmentSection(
               assessment: assessment,
             ),
-            HomeDayCategory.activity => _MockActivitySection(
-              activity: activity,
-            ),
+
             HomeDayCategory.lesson => _LessonSection(
               logbook: logbook == null ? null : logbookEntryFromMock(logbook),
             ),
@@ -213,41 +212,20 @@ class _MockAssessmentSection extends StatelessWidget {
   }
 }
 
-class _MockActivitySection extends StatelessWidget {
-  const _MockActivitySection({required this.activity});
-
-  final MockActivityDetail? activity;
-
-  @override
-  Widget build(BuildContext context) {
-    final notes = activity?.staffComment;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(title: context.tr.staffComment),
-        SurfaceCard(
-          child: Text(
-            (notes == null || notes.isEmpty)
-                ? context.tr.noCommentHasBeenSharedForThisActivity
-                : notes,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _LiveSessionDetailPage extends LScopedView<SessionDetailController> {
-  const _LiveSessionDetailPage({required this.sessionId});
+  const _LiveSessionDetailPage({required this.sessionId, this.kindHint});
+
+  final String? kindHint;
 
   final String sessionId;
 
   @override
-  SessionDetailController onConfigScope(LevitScope scope) {
-    return scope.put(
+  void onConfigureScope(LevitScope scope) {
+    scope.put<SessionDetailController>(
       () => SessionDetailController(
         sessionId: sessionId,
+        academicYear: scope.find<AcademicYearController>(),
+        kindHint: kindHint,
         studentContext: scope.find<StudentContextController>(),
         schoolClient: scope.find<SchoolClientFactory>(),
       ),
@@ -326,14 +304,12 @@ class _LiveSessionDetailPage extends LScopedView<SessionDetailController> {
                       label: switch (category) {
                         HomeDayCategory.lesson =>
                           context.tr.timetableSessionKindLesson,
-                        HomeDayCategory.activity =>
-                          context.tr.timetableSessionKindActivity,
+
                         HomeDayCategory.assessment =>
                           context.tr.timetableSessionKindAssessment,
                       },
                       tone: switch (category) {
                         HomeDayCategory.lesson => SemanticTone.info,
-                        HomeDayCategory.activity => SemanticTone.neutral,
                         HomeDayCategory.assessment => SemanticTone.warning,
                       },
                     ),
@@ -360,7 +336,6 @@ class _LiveSessionDetailPage extends LScopedView<SessionDetailController> {
           const SizedBox(height: PrototypeSpacing.sectionGap),
           switch (session.kind) {
             'assessment' => _AssessmentSection(controller: controller),
-            'activity' => _ActivitySection(controller: controller),
             _ => _LessonSection(logbook: controller.logbook.value),
           },
         ],
@@ -481,32 +456,6 @@ class _AssessmentSection extends StatelessWidget {
             ),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class _ActivitySection extends StatelessWidget {
-  const _ActivitySection({required this.controller});
-
-  final SessionDetailController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final notes =
-        controller.activityNotes.value ?? controller.logbook.value?.content;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(title: context.tr.staffComment),
-        SurfaceCard(
-          child: Text(
-            (notes == null || notes.isEmpty)
-                ? context.tr.noCommentHasBeenSharedForThisActivity
-                : notes,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ),
       ],
     );
   }

@@ -132,7 +132,7 @@ Future<void> execute(List<String> args) async {
       return;
     }
     if (name == 'unit') {
-      await run(['dart', 'run', 'melos', 'run', 'test']);
+      await runUnitTests();
       return;
     }
     if (name == 'integration') {
@@ -266,15 +266,32 @@ Future<void> execute(List<String> args) async {
     if (name == 'quality') {
       await execute(['check']);
       await lintWorkflows();
-      await run(['dart', 'analyze'], cwd: p.join(root, 'tooling/repo'));
+      await run([
+        'dart',
+        'analyze',
+        'bin',
+        'lib',
+        'test',
+        'tool',
+      ], cwd: p.join(root, 'tooling/repo'));
       await run(['dart', 'analyze', 'packages/edaya_api_client/tool']);
       await run(['dart', 'run', 'melos', 'run', 'analyze']);
+      await run(['dart', 'run', 'edaya_repo:levit_check']);
       await stagingSmoke(validateRunner: true);
       return;
     }
     if (name == 'unit') {
       await execute(['test', 'tooling']);
       await execute(['test', 'unit']);
+      for (final app in applicationPaths.values) {
+        await run([
+          'flutter',
+          'test',
+          '--no-pub',
+          ...releaseDartDefines('production'),
+          'test/login_api_switcher_test.dart',
+        ], cwd: p.join(root, app));
+      }
       await run([
         'bundle',
         'exec',
@@ -302,7 +319,10 @@ Future<void> execute(List<String> args) async {
         Platform.environment['BACKEND_ROOT'] ??
             p.join(root, '.ci/edaya_backend'),
       );
-      await verifyBackend(backend);
+      final allowModified =
+          Platform.environment['BACKEND_ROOT'] != null &&
+          Platform.environment['CI'] != 'true';
+      await verifyBackend(backend, allowModified: allowModified);
       await run([
         'bun',
         'install',

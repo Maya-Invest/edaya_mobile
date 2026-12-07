@@ -1,3 +1,4 @@
+import '../../../tooling/flutter_integration/levit_fixtures.dart';
 import 'dart:async';
 import 'package:edaya_api_client/edaya_api_client.dart' as api;
 import 'package:edaya_auth/edaya_auth.dart';
@@ -6,14 +7,24 @@ import 'package:edaya_guardian_v2/features/context/academic_year_controller.dart
 import 'package:edaya_guardian_v2/features/context/student_context_controller.dart';
 import 'package:edaya_shared/edaya_shared.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:levit_flutter/levit_flutter.dart';
+import 'package:levit_flutter/levit_testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Session implements AppSessionController {
   @override
-  final user = LxVar<AuthUser?>(null);
+  final user = LxVar<AuthUser?>(
+    AuthUser(id: 'account', email: 'guardian@example.test'),
+  );
   @override
-  final grants = LxVar<api.EffectiveGrantsResponse?>(null);
+  final grants = LxVar<api.EffectiveGrantsResponse?>(
+    const api.EffectiveGrantsResponse(
+      kind: 'guardian',
+      actorId: 'guardian',
+      schoolId: 'school',
+      assuranceLevel: 'standard',
+      grants: [],
+    ),
+  );
   @override
   bool get isAuthenticated => true;
   @override
@@ -27,69 +38,65 @@ class _Session implements AppSessionController {
 }
 
 class _Transport implements api.Transport {
-  final slow = Completer<List<Map<String, dynamic>>>();
+  final slow = Completer<void>();
   bool failClass = false;
   bool failYears = false;
+  int reads = 0;
   @override
   Future<T> request<T>(
     String method,
     String path, {
     api.TransportRequestOptions? options,
   }) async {
-    final body = options?.body as Map? ?? {};
-    if (path.endsWith('/academic-years/list')) {
-      if (failYears) throw api.ApiError(503, path);
-      return <Map<String, dynamic>>[
-            {'id': 'current', 'startDate': '2026-01-01', 'status': 'published'},
-            {'id': 'old', 'startDate': '2025-01-01', 'status': 'archived'},
-          ]
-          as T;
+    if (method != 'GET' || !path.endsWith('/guardian/child-choices')) {
+      throw StateError(path);
     }
-    if (path.endsWith('/enrollments/list')) {
-      if (body['studentId'] == 'slow' && body['academicYearId'] == null)
-        return await slow.future as T;
-      if (body['studentId'] == 'empty') return <Map<String, dynamic>>[] as T;
-      return [
+    if (++reads == 1) await slow.future;
+    if (failYears || failClass) throw api.ApiError(failYears ? 503 : 403, path);
+    return {
+          'guardianId': 'guardian',
+          'school': {
+            'id': 'school',
+            'name': 'School',
+            'timeZone': 'Africa/Abidjan',
+          },
+          'children': [
+            for (final id in ['slow', 'fast', 'empty'])
+              {
+                'id': id,
+                'firstName': 'Child',
+                'lastName': id,
+                'schoolId': 'school',
+              },
+          ],
+          'years': [
+            {
+              'id': 'current',
+              'schoolId': 'school',
+              'startDate': '2026-01-01',
+              'status': 'published',
+            },
+            {
+              'id': 'old',
+              'schoolId': 'school',
+              'startDate': '2025-01-01',
+              'status': 'archived',
+            },
+          ],
+          'enrollments': [
+            for (final child in ['fast', 'slow'])
+              for (final year in ['current', 'old'])
                 {
-                  'studentId': body['studentId'],
-                  'academicYearId': 'old',
+                  'studentId': child,
+                  'academicYearId': year,
                   'classGroupId': 'class',
-                  'status': 'closed',
-                  'enrollmentIndex': 1,
+                  'classLabel': 'Class',
+                  'enrollmentIndex': year == 'current' ? 2 : 1,
+                  'status': year == 'current' ? 'active' : 'closed',
                 },
-                if (body['academicYearId'] == null ||
-                    body['academicYearId'] == 'current')
-                  {
-                    'studentId': body['studentId'],
-                    'academicYearId': 'current',
-                    'classGroupId': 'class',
-                    'status': 'active',
-                    'enrollmentIndex': 2,
-                  },
-              ]
-              .where(
-                (r) =>
-                    body['academicYearId'] == null ||
-                    r['academicYearId'] == body['academicYearId'],
-              )
-              .toList()
-          as T;
-    }
-    if (path.contains('/students/'))
-      return {
-            'id': path.split('/').last,
-            'firstName': 'Child',
-            'lastName': 'Name',
-            'schoolId': 'school',
-          }
-          as T;
-    if (path.contains('/class-groups/')) {
-      if (failClass) throw api.ApiError(403, path);
-      return {'id': 'class', 'name': 'Class'} as T;
-    }
-    if (path.contains('/schools/'))
-      return {'id': 'school', 'name': 'School'} as T;
-    throw StateError(path);
+          ],
+        }
+        as T;
   }
 }
 
@@ -103,36 +110,42 @@ void main() {
       final transport = _Transport();
       final client = api.createSchoolClient(transport);
       final storage = SessionStorage();
-      final years = AcademicYearController(
-        sessionStorage: storage,
-        session: session,
-        schoolClient: () => client,
+      final yearsScope = LevitTestScope();
+      final years = yearsScope.put(
+        () => AcademicYearController(
+          sessionStorage: storage,
+          session: session,
+          schoolClient: () => client,
+        ),
       );
-      years.onInit();
-      years.years([
+      addTearDown(yearsScope.close);
+      years.years.fixture = [
         {'id': 'current', 'startDate': '2026-01-01', 'status': 'published'},
         {'id': 'old', 'startDate': '2025-01-01', 'status': 'archived'},
-      ]);
-      final pupil = StudentContextController(
-        sessionStorage: storage,
-        session: session,
-        academicYear: years,
-        schoolClient: () => client,
+      ];
+      final pupilScope = LevitTestScope();
+      final pupil = pupilScope.put(
+        () => StudentContextController(
+          sessionStorage: storage,
+          session: session,
+          academicYear: years,
+          schoolClient: () => client,
+        ),
       );
-      pupil.onInit();
-      addTearDown(() {
-        pupil.onClose();
-        years.onClose();
+      addTearDown(pupilScope.close);
+      addTearDown(() async {
+        await pupilScope.close();
+        await yearsScope.close();
       });
-      pupil.linkedStudentIds(['slow', 'fast', 'empty']);
+      pupil.linkedStudentIds.fixture = ['slow', 'fast', 'empty'];
       final slow = pupil.selectStudent('slow');
       await pupil.selectStudent('fast', yearId: 'old');
       expect(pupil.activeStudentId, 'fast');
       expect(pupil.activeYearId, 'old');
       expect(pupil.isEnrolled.value, true);
-      transport.slow.complete([
-        {'studentId': 'slow', 'academicYearId': 'current'},
-      ]);
+      expect(transport.reads, 2);
+      expect(pupil.schoolTimeZone.value, 'Africa/Abidjan');
+      transport.slow.complete();
       await slow;
       expect(pupil.activeStudentId, 'fast');
       expect(pupil.activeYearId, 'old');
@@ -148,7 +161,7 @@ void main() {
       expect(pupil.isEnrolled.value, false);
       await pupil.selectStudent('fast');
       expect(pupil.activeYearId, 'current');
-      years.years([]);
+      years.years.fixture = [];
       transport.failYears = true;
       await pupil.selectStudent('fast');
       expect(pupil.activeStudentId, isNull);

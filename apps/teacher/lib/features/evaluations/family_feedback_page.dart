@@ -1,7 +1,6 @@
 import '../../design/workspace_layout.dart';
 import 'package:edaya_shared/edaya_shared.dart';
 import '../context/teacher_context_controller.dart';
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -15,11 +14,22 @@ import '../../mock/mock_store.dart';
 import '../context/store_bound_controller.dart';
 import 'family_feedback_controller.dart';
 
-class FamilyFeedbackListPage extends StatelessWidget {
-  const FamilyFeedbackListPage({super.key});
+class FamilyFeedbackListPage extends StatefulWidget {
+  const FamilyFeedbackListPage({super.key, this.listVisible = true});
+
+  final bool listVisible;
+
+  @override
+  State<FamilyFeedbackListPage> createState() => _FamilyFeedbackListState();
+}
+
+class _FamilyFeedbackListState extends State<FamilyFeedbackListPage> {
+  bool _hasOpened = false;
 
   @override
   Widget build(BuildContext context) {
+    if (widget.listVisible) _hasOpened = true;
+    if (!_hasOpened) return const SizedBox.shrink();
     if (prototypeIsLive(context)) {
       return const _LiveFamilyFeedbackListPage();
     }
@@ -41,6 +51,7 @@ class FamilyFeedbackDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     if (prototypeIsLive(context)) {
       return _LiveFamilyFeedbackDetailPage(
+        key: ValueKey(feedbackId),
         feedbackId: feedbackId,
         fromHome: fromHome,
       );
@@ -56,8 +67,10 @@ class _MockFamilyFeedbackListPage extends LScopedView<StoreBoundController> {
   const _MockFamilyFeedbackListPage();
 
   @override
-  StoreBoundController onConfigScope(LevitScope scope) {
-    return scope.put(() => StoreBoundController(scope.find<MockStore>()));
+  void onConfigureScope(LevitScope scope) {
+    scope.put<StoreBoundController>(
+      () => StoreBoundController(scope.find<MockStore>()),
+    );
   }
 
   @override
@@ -100,8 +113,10 @@ class _MockFamilyFeedbackDetailPage extends LScopedView<StoreBoundController> {
   final bool fromHome;
 
   @override
-  StoreBoundController onConfigScope(LevitScope scope) {
-    return scope.put(() => StoreBoundController(scope.find<MockStore>()));
+  void onConfigureScope(LevitScope scope) {
+    scope.put<StoreBoundController>(
+      () => StoreBoundController(scope.find<MockStore>()),
+    );
   }
 
   @override
@@ -130,69 +145,62 @@ class _MockFamilyFeedbackDetailPage extends LScopedView<StoreBoundController> {
   }
 }
 
-class _LiveFamilyFeedbackListPage extends LView<LiveFamilyFeedbackController> {
+class _LiveFamilyFeedbackListPage
+    extends LScopedView<LiveFamilyFeedbackController> {
   const _LiveFamilyFeedbackListPage();
+
+  @override
+  void onConfigureScope(LevitScope scope) =>
+      scope.put<LiveFamilyFeedbackController>(
+        () => LiveFamilyFeedbackController(
+          session: scope.find<AppSessionController>(),
+          schoolClient: scope.find<SchoolClientFactory>(),
+          teacherContext: scope.find<TeacherContextController>(),
+        ),
+      );
 
   @override
   Widget buildView(
     BuildContext context,
     LiveFamilyFeedbackController controller,
   ) {
-    return LWatch(() {
-      controller.results.value;
-      controller.errorMessage.value;
-      final tc = context.levit.find<TeacherContextController>();
-      final selected = controller.results.value
-          .where(
-            (item) =>
-                item.classGroupId == tc.activeAssignment?.classGroupId &&
-                (item.classSubjectId == null ||
-                    item.classSubjectId == tc.activeAssignment?.classSubjectId),
-          )
-          .toList();
-      final unattributed = controller.results.value
-          .where((item) => item.classGroupId == null)
-          .toList();
-      Widget tile(TeacherFamilyFeedbackResult item) => ListTile(
-        title: Text(
-          item.themes?.trim().isNotEmpty == true && !item.overallSuppressed
-              ? item.themes!
-              : context.tr.teacherTaskFamilyFeedback,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+    Widget tile(TeacherFamilyFeedbackResult item) => ListTile(
+      title: Text(
+        '${item.title} · ${item.className} · ${item.subjectName}',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        context.tr.surveyResponseRatio(
+          item.completedSlotCount,
+          item.eligibleSlotCount,
         ),
-        subtitle: Text(
-          context.tr.surveyResponseRatio(
-            item.completedSlotCount,
-            item.eligibleSlotCount,
-          ),
-        ),
-        onTap: () => context.push('/evaluations/avis/${item.campaignId}'),
-      );
-      return ListView(
-        children: [
-          if (controller.errorMessage.value.isNotEmpty)
-            TextButton(
-              onPressed: controller.load,
-              child: Text(controller.errorMessage.value),
-            ),
-          if (selected.isEmpty)
-            ListTile(
-              title: Text(context.tr.noFeedbackPublishedForThisClassAndSubject),
-            ),
-          for (final item in selected) tile(item),
-          if (unattributed.isNotEmpty) ...[
-            ListTile(title: Text(context.tr.noClassSpecified)),
-            for (final item in unattributed) tile(item),
-          ],
-        ],
-      );
-    });
+      ),
+      onTap: () => context.push(
+        '/evaluations/avis/${Uri.encodeComponent(item.targetId)}',
+      ),
+    );
+    final tc = controller.teacherContext!;
+    return DataState(
+      status: tc.activeAssignment?.classSubjectId == null && tc.isLoading.value
+          ? DataStatus.loading
+          : controller.status.value,
+      emptyMessage: tc.activeAssignment?.classSubjectId == null
+          ? context.tr.noTeachingAssignmentSelected
+          : context.tr.noFeedbackPublishedForThisClassAndSubject,
+      errorMessage: context.tr.familyFeedbackLoadFailed,
+      onRetry: controller.load,
+      child: ListView(
+        children: [for (final item in controller.results.value) tile(item)],
+      ),
+    );
   }
 }
 
-class _LiveFamilyFeedbackDetailPage extends LScopedView<_FeedbackDetailLoader> {
+class _LiveFamilyFeedbackDetailPage
+    extends LScopedView<LiveFamilyFeedbackController> {
   const _LiveFamilyFeedbackDetailPage({
+    super.key,
     required this.feedbackId,
     required this.fromHome,
   });
@@ -201,127 +209,101 @@ class _LiveFamilyFeedbackDetailPage extends LScopedView<_FeedbackDetailLoader> {
   final bool fromHome;
 
   @override
-  _FeedbackDetailLoader onConfigScope(LevitScope scope) {
-    return scope.put(
-      () => _FeedbackDetailLoader(
-        feedbackId: feedbackId,
-        controller: scope.find<LiveFamilyFeedbackController>(),
-      ),
-    );
-  }
-
-  @override
-  Widget buildView(BuildContext context, _FeedbackDetailLoader loader) {
-    return LWatch(() {
-      loader.controller.results.value;
-      loader.controller.errorMessage.value;
-      loader.tick.value;
-      final item = loader.controller.resultById(feedbackId);
-      final embedded = ModalRoute.of(context) is ModalBottomSheetRoute;
-      return PrototypeDetailScaffold(
-        fallbackRoute: fromHome ? '/home' : '/evaluations/avis',
-        title: context.tr.teacherTaskFamilyFeedback,
-        embedded: embedded && !fromHome,
-        body: item == null
-            ? EmptyState(
-                title: context.tr.feedback,
-                message: loader.controller.errorMessage.value.isEmpty
-                    ? context.tr.loading
-                    : loader.controller.errorMessage.value,
-              )
-            : ListView(
-                padding: const EdgeInsets.all(PrototypeSpacing.md),
-                children: [
-                  WorkspaceColumns(
-                    firstFraction: 0.4,
-                    first: [
-                      Text(
-                        context.tr.surveyResponseRatio(
-                          item.completedSlotCount,
-                          item.eligibleSlotCount,
-                        ),
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: PrototypeSpacing.sm),
-                      Text(
-                        context.tr.responseRate(
-                          (item.responseRate * 100).toStringAsFixed(0),
-                        ),
-                      ),
-                      if (!item.overallSuppressed &&
-                          item.themes != null &&
-                          item.themes!.trim().isNotEmpty) ...[
-                        const SizedBox(height: PrototypeSpacing.md),
-                        Text(item.themes!),
-                      ],
-                      const SizedBox(height: PrototypeSpacing.sectionGap),
-                    ],
-                    second: [
-                      if (item.overallSuppressed)
-                        Text(
-                          context
-                              .tr
-                              .detailsAreHiddenUntilTheConfidentialityThresholdIs,
-                        )
-                      else
-                        for (final question in item.questions) ...[
-                          ListRow(
-                            title: switch (question.questionId) {
-                              'communication' =>
-                                context.tr.feedbackCommunication,
-                              'clarity' => context.tr.feedbackClarity,
-                              'support' => context.tr.feedbackSupport,
-                              'student_experience' =>
-                                context.tr.feedbackExperience,
-                              _ => context.tr.feedbackQuestion,
-                            },
-                            subtitle: question.suppressed
-                                ? context.tr.confidentialityThreshold
-                                : context.tr.responseCount(question.nScored),
-                          ),
-                          if (!question.suppressed)
-                            Wrap(
-                              spacing: 16,
-                              runSpacing: 8,
-                              children: [
-                                for (final score
-                                    in question.distribution.entries)
-                                  Text('${score.key}/5 · ${score.value}'),
-                                if (question.nCannotAssess > 0)
-                                  Text(
-                                    context.tr.cannotAssess(
-                                      question.nCannotAssess,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          const SizedBox(height: PrototypeSpacing.xs),
-                        ],
-                    ],
-                  ),
-                ],
-              ),
+  void onConfigureScope(LevitScope scope) =>
+      scope.put<LiveFamilyFeedbackController>(
+        () => LiveFamilyFeedbackController(
+          session: scope.find<AppSessionController>(),
+          schoolClient: scope.find<SchoolClientFactory>(),
+          teacherContext: scope.find<TeacherContextController>(),
+          feedbackId: feedbackId,
+        ),
       );
-    });
-  }
-}
-
-class _FeedbackDetailLoader extends LevitController {
-  _FeedbackDetailLoader({required this.feedbackId, required this.controller});
-
-  final String feedbackId;
-  final LiveFamilyFeedbackController controller;
-  final tick = LxVar(0);
 
   @override
-  void onInit() {
-    super.onInit();
-    autoDispose(tick);
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    await controller.loadDetail(feedbackId);
-    tick.value++;
+  Widget buildView(
+    BuildContext context,
+    LiveFamilyFeedbackController controller,
+  ) {
+    final item = controller.resultById(feedbackId);
+    final embedded = ModalRoute.of(context) is ModalBottomSheetRoute;
+    return PrototypeDetailScaffold(
+      fallbackRoute: fromHome ? '/home' : '/evaluations/avis',
+      title: context.tr.teacherTaskFamilyFeedback,
+      embedded: embedded && !fromHome,
+      body: item == null
+          ? EmptyState(
+              title: context.tr.feedback,
+              message: controller.errorMessage.value.isEmpty
+                  ? (controller.isBusy.value
+                        ? context.tr.loading
+                        : context.tr.familyFeedbackEmpty)
+                  : controller.errorMessage.value,
+            )
+          : ListView(
+              padding: const EdgeInsets.all(PrototypeSpacing.md),
+              children: [
+                WorkspaceColumns(
+                  firstFraction: 0.4,
+                  first: [
+                    Text(item.title),
+                    Text('${item.className} · ${item.subjectName}'),
+                    Text(
+                      context.tr.surveyResponseRatio(
+                        item.completedSlotCount,
+                        item.eligibleSlotCount,
+                      ),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: PrototypeSpacing.sm),
+                    Text(
+                      context.tr.responseRate(
+                        (item.responseRate * 100).toStringAsFixed(0),
+                      ),
+                    ),
+                    if (!item.overallSuppressed &&
+                        item.themes != null &&
+                        item.themes!.trim().isNotEmpty) ...[
+                      const SizedBox(height: PrototypeSpacing.md),
+                      Text(item.themes!),
+                    ],
+                    const SizedBox(height: PrototypeSpacing.sectionGap),
+                  ],
+                  second: [
+                    if (item.overallSuppressed)
+                      Text(
+                        context
+                            .tr
+                            .detailsAreHiddenUntilTheConfidentialityThresholdIs,
+                      )
+                    else
+                      for (final question in item.questions) ...[
+                        ListRow(
+                          title: question.label,
+                          subtitle: question.suppressed
+                              ? context.tr.confidentialityThreshold
+                              : context.tr.responseCount(question.nScored),
+                        ),
+                        if (!question.suppressed)
+                          Wrap(
+                            spacing: 16,
+                            runSpacing: 8,
+                            children: [
+                              for (final score in question.distribution.entries)
+                                Text('${score.key}/5 · ${score.value}'),
+                              if (question.nCannotAssess > 0)
+                                Text(
+                                  context.tr.cannotAssess(
+                                    question.nCannotAssess,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        const SizedBox(height: PrototypeSpacing.xs),
+                      ],
+                  ],
+                ),
+              ],
+            ),
+    );
   }
 }

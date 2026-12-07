@@ -1,3 +1,4 @@
+import 'package:edaya_shared/src/ui/scoped_editor.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n_extension.dart';
@@ -6,7 +7,17 @@ import 'developer_settings_config.dart';
 
 /// UI for configuring the API base URL at runtime.
 class DevApiUrlSettings extends StatefulWidget {
-  const DevApiUrlSettings({super.key, this.onUrlChanged, this.compact = false});
+  const DevApiUrlSettings({
+    super.key,
+    this.onUrlChanged,
+    this.compact = false,
+    this.enabled = true,
+    this.applyOverride = ApiBaseUrlConfig.saveOverride,
+  });
+
+  /// The login controller locks the picker while authentication is in flight.
+  final bool enabled;
+  final Future<bool> Function(String?) applyOverride;
 
   /// Called after the URL changes so the app can clear stale auth/session state.
   final Future<void> Function()? onUrlChanged;
@@ -18,10 +29,19 @@ class DevApiUrlSettings extends StatefulWidget {
   State<DevApiUrlSettings> createState() => _DevApiUrlSettingsState();
 }
 
-class _DevApiUrlSettingsState extends State<DevApiUrlSettings> {
+class _DevApiUrlSettingsDraft {
+  String? errorMessage;
+  bool isSaving = false;
+}
+
+class _DevApiUrlSettingsState
+    extends ScopedEditorState<DevApiUrlSettings, _DevApiUrlSettingsDraft> {
+  @override
+  bool get boundToSelection => false;
+  @override
+  _DevApiUrlSettingsDraft createDraft() => _DevApiUrlSettingsDraft();
+
   late final TextEditingController _controller;
-  String? _errorMessage;
-  bool _isSaving = false;
 
   List<({String label, String value})> _presets(BuildContext context) => [
     (label: context.tr.presetLocalhost, value: ApiBaseUrlConfig.localUrl),
@@ -46,32 +66,45 @@ class _DevApiUrlSettingsState extends State<DevApiUrlSettings> {
     super.dispose();
   }
 
-  Future<void> _applyUrl(Future<bool> Function() action) async {
-    setState(() {
-      _errorMessage = null;
-      _isSaving = true;
+  bool get _enabled => widget.enabled && !draft.isSaving;
+
+  Future<void> _applyUrl(String? url) async {
+    if (!_enabled) return;
+    editor.edit((draft) {
+      draft.errorMessage = null;
+      draft.isSaving = true;
     });
 
     try {
-      final changed = await action();
-      if (!mounted) {
+      final changed = await widget.applyOverride(url);
+      if (!mounted || !editor.isCurrent) {
         return;
       }
 
+      _controller.text = ApiBaseUrlConfig.baseUrl;
       if (changed) {
         await widget.onUrlChanged?.call();
-        if (!mounted) {
+        if (!mounted || !editor.isCurrent) {
           return;
         }
         _showUpdatedMessage();
       }
     } on FormatException catch (error) {
-      if (mounted) {
-        setState(() => _errorMessage = error.message);
+      if (mounted && editor.isCurrent) {
+        editor.edit((draft) => draft.errorMessage = error.message);
+      }
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+      if (mounted && editor.isCurrent) {
+        editor.edit(
+          (draft) => draft.errorMessage = context.tr.couldNotSaveChanges,
+        );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
+      if (mounted && editor.isCurrent) {
+        editor.edit((draft) => draft.isSaving = false);
       }
     }
   }
@@ -111,7 +144,7 @@ class _DevApiUrlSettingsState extends State<DevApiUrlSettings> {
             labelText: context.tr.apiBaseUrlLabel,
             hintText: ApiBaseUrlConfig.stagingUrl,
           ),
-          enabled: !_isSaving,
+          enabled: _enabled,
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -121,16 +154,16 @@ class _DevApiUrlSettingsState extends State<DevApiUrlSettings> {
             for (final preset in _presets(context))
               ActionChip(
                 label: Text(preset.label),
-                onPressed: _isSaving
+                onPressed: !_enabled
                     ? null
                     : () => _controller.text = preset.value,
               ),
           ],
         ),
-        if (_errorMessage != null) ...[
+        if (draft.errorMessage != null) ...[
           const SizedBox(height: 12),
           Text(
-            _errorMessage!,
+            draft.errorMessage!,
             style: TextStyle(color: theme.colorScheme.error),
           ),
         ],
@@ -139,21 +172,15 @@ class _DevApiUrlSettingsState extends State<DevApiUrlSettings> {
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: _isSaving
-                    ? null
-                    : () => _applyUrl(ApiBaseUrlConfig.clearOverride),
+                onPressed: _enabled ? () => _applyUrl(null) : null,
                 child: Text(context.tr.resetDefault),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: FilledButton(
-                onPressed: _isSaving
-                    ? null
-                    : () => _applyUrl(
-                        () => ApiBaseUrlConfig.saveOverride(_controller.text),
-                      ),
-                child: _isSaving
+                onPressed: _enabled ? () => _applyUrl(_controller.text) : null,
+                child: draft.isSaving
                     ? const SizedBox(
                         width: 18,
                         height: 18,
@@ -169,8 +196,8 @@ class _DevApiUrlSettingsState extends State<DevApiUrlSettings> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (!DeveloperSettingsConfig.enabled) {
+  Widget buildEditor(BuildContext context) {
+    if (DeveloperSettingsConfig.production) {
       return const SizedBox.shrink();
     }
 

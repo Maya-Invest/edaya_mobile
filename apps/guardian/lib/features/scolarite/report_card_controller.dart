@@ -15,65 +15,61 @@ class ReportCardController extends LevitController
   ReportCardController({
     required this.reportCardId,
     required SchoolClientFactory schoolClient,
+    this.downloadOnly = false,
   }) : _schoolClient = schoolClient;
 
   final String reportCardId;
+  final bool downloadOnly;
   final SchoolClientFactory _schoolClient;
 
-  final detail = LxVar<ReportCardDetail?>(null);
-  final errorMessage = LxVar('');
-  final downloadStatus = LxVar(ReportCardPdfStatus.idle);
-  final downloadMessage = LxVar('');
-  String _templateKey = 'report-card.v1';
+  final _detail = LxVar<ReportCardDetail?>(null);
+  late final detail = _detail.asReadable;
+  final _errorMessage = LxVar('');
+  late final errorMessage = _errorMessage.asReadable;
+  final _downloadStatus = LxVar(ReportCardPdfStatus.idle);
+  late final downloadStatus = _downloadStatus.asReadable;
+  final _downloadMessage = LxVar('');
+  late final downloadMessage = _downloadMessage.asReadable;
+  String? _templateKey;
+
+  String _reportTemplate(Map<String, dynamic> row) =>
+      (row['aggregation'] as Map?)?['source'] == 'report_cards'
+      ? 'annual-report-card.v1'
+      : 'report-card.v1';
 
   @override
   void onInit() {
     super.onInit();
-    autoDispose(detail);
-    autoDispose(errorMessage);
-    autoDispose(downloadStatus);
-    autoDispose(downloadMessage);
-    unawaited(loadDetail());
+
+    if (!downloadOnly) unawaited(loadDetail());
   }
 
   Future<void> loadDetail() async {
-    await runTask(() async {
+    await runLatestOrNull('loadDetail', (task) async {
       try {
         final client = _schoolClient();
         final row = await client.results.get(reportCardId);
-        _templateKey = (row['aggregation'] as Map?)?['source'] == 'report_cards'
-            ? 'annual-report-card.v1'
-            : 'report-card.v1';
-        var periodName =
-            row['periodId'] as String? ?? systemL10n().periodFallback;
-        final periodId = row['periodId'] as String?;
-        if (periodId != null) {
-          try {
-            // Report-card results identify their period, but do not carry a year.
-            final period = await client.academicPeriods.get(periodId);
-            periodName = academicPeriodLabel(period);
-          } on Object {
-            // fallback
-          }
-        }
-
-        final classGroupId = row['classGroupId'] as String?;
-        final subjectNameByClassSubjectId = classGroupId == null
-            ? const <String, String>{}
-            : await _loadSubjectNames(client, classGroupId);
-        detail(
-          ReportCardDetail.fromJson(
-            row,
-            periodName: periodName,
-            subjectNameByClassSubjectId: subjectNameByClassSubjectId,
-          ),
+        task.throwIfCancelled();
+        _templateKey = _reportTemplate(row);
+        final (periodName, subjectNameByClassSubjectId) = await (
+          _periodName(client, row['periodId'] as String?),
+          _loadSubjectNames(client, row),
+        ).wait;
+        _detail.value = ReportCardDetail.fromJson(
+          row,
+          periodName: periodName,
+          subjectNameByClassSubjectId: subjectNameByClassSubjectId,
         );
       } on api.ApiError catch (error) {
-        errorMessage(systemL10n().couldNotLoadReportCard(error.toString()));
-        detail(null);
+        _errorMessage.value = systemL10n().couldNotLoadReportCard(
+          error.toString(),
+        );
+        _detail.value = null;
       } on Object catch (error) {
-        errorMessage(systemL10n().couldNotLoadReportCard(error.toString()));
-        detail(null);
+        _errorMessage.value = systemL10n().couldNotLoadReportCard(
+          error.toString(),
+        );
+        _detail.value = null;
       }
     });
   }
@@ -81,23 +77,28 @@ class ReportCardController extends LevitController
   Future<void> downloadPdf() async {
     if (downloadStatus.value == ReportCardPdfStatus.downloading) return;
 
-    downloadStatus(ReportCardPdfStatus.downloading);
-    downloadMessage('');
+    _downloadStatus.value = ReportCardPdfStatus.downloading;
+    _downloadMessage.value = '';
 
     try {
       final client = _schoolClient();
+      final templateKey = _templateKey ??= _reportTemplate(
+        await client.results.get(reportCardId),
+      );
+      if (isClosed) return;
       final issuance = await downloadReadyIssuance(
         client,
         sourceId: reportCardId,
-        templateKey: _templateKey,
+        templateKey: templateKey,
       );
       if (issuance.outcome == DocumentJobOutcome.opened) {
-        downloadStatus(ReportCardPdfStatus.idle);
+        _downloadStatus.value = ReportCardPdfStatus.idle;
         return;
       }
       if (issuance.outcome == DocumentJobOutcome.rendering) {
-        downloadStatus(ReportCardPdfStatus.pending);
-        downloadMessage(systemL10n().thePdfIsBeingGeneratedTryAgainShortly);
+        _downloadStatus.value = ReportCardPdfStatus.pending;
+        _downloadMessage.value =
+            systemL10n().thePdfIsBeingGeneratedTryAgainShortly;
         return;
       }
 
@@ -109,8 +110,8 @@ class ReportCardController extends LevitController
           );
           final url = response['downloadUrl'] as String?;
           if (url == null || url.isEmpty) {
-            downloadStatus(ReportCardPdfStatus.failed);
-            downloadMessage(systemL10n().downloadLinkUnavailable);
+            _downloadStatus.value = ReportCardPdfStatus.failed;
+            _downloadMessage.value = systemL10n().downloadLinkUnavailable;
             return;
           }
           final uri = Uri.parse(url);
@@ -119,24 +120,26 @@ class ReportCardController extends LevitController
             mode: LaunchMode.externalApplication,
           );
           if (!opened) {
-            downloadStatus(ReportCardPdfStatus.failed);
-            downloadMessage(systemL10n().documentsOpenFailed);
+            _downloadStatus.value = ReportCardPdfStatus.failed;
+            _downloadMessage.value = systemL10n().documentsOpenFailed;
             return;
           }
-          downloadStatus(ReportCardPdfStatus.idle);
+          _downloadStatus.value = ReportCardPdfStatus.idle;
         case _PdfLookupStatus.pending:
-          downloadStatus(ReportCardPdfStatus.pending);
-          downloadMessage(systemL10n().thePdfIsBeingGeneratedTryAgainShortly);
+          _downloadStatus.value = ReportCardPdfStatus.pending;
+          _downloadMessage.value =
+              systemL10n().thePdfIsBeingGeneratedTryAgainShortly;
         case _PdfLookupStatus.missing:
-          downloadStatus(ReportCardPdfStatus.missing);
-          downloadMessage(systemL10n().noPdfIsAvailableForThisReportCard);
+          _downloadStatus.value = ReportCardPdfStatus.missing;
+          _downloadMessage.value =
+              systemL10n().noPdfIsAvailableForThisReportCard;
       }
     } on api.ApiError catch (error) {
-      downloadStatus(ReportCardPdfStatus.failed);
-      downloadMessage(error.toString());
+      _downloadStatus.value = ReportCardPdfStatus.failed;
+      _downloadMessage.value = error.toString();
     } on Object catch (error) {
-      downloadStatus(ReportCardPdfStatus.failed);
-      downloadMessage(error.toString());
+      _downloadStatus.value = ReportCardPdfStatus.failed;
+      _downloadMessage.value = error.toString();
     }
   }
 
@@ -176,13 +179,40 @@ class ReportCardController extends LevitController
     return mime == 'application/pdf' || name.endsWith('.pdf');
   }
 
+  Future<String> _periodName(api.SchoolClient client, String? periodId) async {
+    if (periodId == null) return systemL10n().periodFallback;
+    try {
+      return academicPeriodLabel(await client.academicPeriods.get(periodId));
+    } on Object {
+      return periodId;
+    }
+  }
+
   Future<Map<String, String>> _loadSubjectNames(
     api.SchoolClient client,
-    String classGroupId,
+    Map<String, dynamic> report,
   ) async {
-    final classSubjectRows = await client.classSubjects.list(
-      classGroupScope(classGroupId),
-    );
+    final classGroupId = report['classGroupId'] as String?;
+    if (classGroupId == null) return const {};
+    final missing = <String>{};
+    void collect(dynamic sections) {
+      if (sections is! List) return;
+      for (final row in sections.whereType<Map>()) {
+        if (row['sectionKind'] == 'module') {
+          collect(row['subResults']);
+        } else if (row['sectionKind'] == 'subject' && row['name'] == null) {
+          final id = row['classSubjectId'];
+          if (id is String && id.isNotEmpty) missing.add(id);
+        }
+      }
+    }
+
+    collect(report['sectionResults']);
+    if (missing.isEmpty) return const {};
+    final classSubjectRows = await client.classSubjects.listAll({
+      ...classGroupScope(classGroupId),
+      ...entitiesByIds(missing.toList()),
+    });
     final subjectIds = classSubjectRows
         .map((row) => row['subjectId'] as String?)
         .whereType<String>()
@@ -190,7 +220,7 @@ class ReportCardController extends LevitController
         .toList();
     final subjectRows = subjectIds.isEmpty
         ? <Map<String, dynamic>>[]
-        : await client.subjects.list(entitiesByIds(subjectIds));
+        : await client.subjects.listAll(entitiesByIds(subjectIds));
     final subjectNameById = {
       for (final subject in subjectRows)
         subject['id'] as String:

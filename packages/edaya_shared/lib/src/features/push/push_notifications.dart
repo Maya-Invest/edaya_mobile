@@ -1,3 +1,4 @@
+import 'package:levit_flutter/levit_flutter.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'dart:async';
 import '../../l10n/l10n_lookup.dart';
@@ -136,6 +137,25 @@ Map<String, String> notificationMessageData(RemoteMessage message) {
 NotificationDeepLink? parseNotificationDeepLink(RemoteMessage message) {
   final data = notificationMessageData(message);
 
+  final route = data['route'] ?? data['path'];
+  final type = data['screen'] ?? data['type'];
+  if (route == '/inbox/avis' ||
+      route == '/academic/family-feedback' ||
+      type == 'family_feedback.opened' ||
+      type == 'family_feedback.reminder') {
+    final campaignId = data['campaignId'];
+    return NotificationDeepLink(
+      path: campaignId == null || campaignId.isEmpty
+          ? '/inbox/avis'
+          : '/inbox/avis/${Uri.encodeComponent(campaignId)}',
+      data: data,
+    );
+  }
+  if (route == '/evaluations/avis' ||
+      route == '/teaching/family-feedback' ||
+      type == 'family_feedback.published') {
+    return NotificationDeepLink(path: '/evaluations/avis', data: data);
+  }
   final explicitRoute = data['route'] ?? data['path'];
   if (explicitRoute != null && explicitRoute.isNotEmpty) {
     return NotificationDeepLink(path: explicitRoute, data: data);
@@ -154,15 +174,6 @@ NotificationDeepLink? parseNotificationDeepLink(RemoteMessage message) {
     'academic' => NotificationDeepLink(path: '/academic', data: data),
     final type when type != null && type.startsWith('student_photo') =>
       NotificationDeepLink(path: '/child-profile', data: data),
-    final type
-        when type != null &&
-            (type == 'family_feedback.opened' ||
-                type == 'family_feedback.reminder') =>
-      NotificationDeepLink(path: '/academic/family-feedback', data: data),
-    'family_feedback.published' => NotificationDeepLink(
-      path: '/teaching/family-feedback',
-      data: data,
-    ),
     _ => null,
   };
 }
@@ -328,7 +339,9 @@ Future<void> handleEdayaFcmBackgroundMessage(
   if (Firebase.apps.isEmpty) {
     await Firebase.initializeApp(options: firebaseOptions);
   }
-  await AppSettingsStorage.load();
+  AppSettingsStorage.publishLanguage(
+    (await AppSettingsStorage.load()).language,
+  );
   await _ensureBackgroundLocalNotifications(notificationConfig);
   await displayEdayaPushNotification(message, notificationConfig);
 }
@@ -351,7 +364,7 @@ Future<void> edayaFcmBackgroundHandler(RemoteMessage message) async {
 // --- FCM implementation ------------------------------------------------------
 
 /// FCM push notifications with foreground display via local notifications.
-class FcmPushNotificationService
+class FcmPushNotificationService extends LevitScopeDisposable
     with WidgetsBindingObserver
     implements PushNotificationService {
   FcmPushNotificationService({
@@ -613,6 +626,9 @@ class FcmPushNotificationService
       _logRegistrationError(error);
     }
   }
+
+  @override
+  Future<void> onClose() => dispose();
 
   Future<void> dispose() async {
     _authenticatedForPush = false;

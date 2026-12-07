@@ -15,7 +15,7 @@ import 'auth_session_storage.dart';
 typedef GrantValidator = String? Function(api.EffectiveGrantsResponse grants);
 
 /// Root session state shared across auth screens.
-class AppSessionController extends LevitController {
+class AppSessionController extends LevitController with LevitTasksMixin {
   AppSessionController({
     required AuthClient authClient,
     required AuthSessionStorage sessionStorage,
@@ -58,13 +58,18 @@ class AppSessionController extends LevitController {
   String? _pinnedSchoolId;
   String? _pinnedActorKind;
 
-  final user = LxVar<AuthUser?>(null);
-  final grants = LxVar<api.EffectiveGrantsResponse?>(null);
-  final availableProfiles = LxVar<List<SchoolAuthorizationProfile>>(const []);
+  final _user = LxVar<AuthUser?>(null);
+  late final user = _user.asReadable;
+  final _grants = LxVar<api.EffectiveGrantsResponse?>(null);
+  late final grants = _grants.asReadable;
+  final _availableProfiles = LxVar<List<SchoolAuthorizationProfile>>(const []);
+  late final availableProfiles = _availableProfiles.asReadable;
   String? get actorIdHeader => grants.value?.actorId;
   String? get schoolIdHeader => grants.value?.schoolId;
-  final isBootstrapping = LxVar(true);
-  final isSigningOut = LxVar(false);
+  final _isBootstrapping = LxVar(true);
+  late final isBootstrapping = _isBootstrapping.asReadable;
+  final _isSigningOut = LxVar(false);
+  late final isSigningOut = _isSigningOut.asReadable;
 
   bool get isAuthenticated => user.value != null;
 
@@ -81,22 +86,30 @@ class AppSessionController extends LevitController {
       _pinnedActorId == null &&
       availableProfiles.value.length > 1;
 
-  @override
-  void onInit() {
-    super.onInit();
-    autoDispose(user);
-    autoDispose(grants);
-    autoDispose(availableProfiles);
-    autoDispose(isBootstrapping);
-    autoDispose(isSigningOut);
+  int _intent = 0;
+  int _activeIntent = 0;
+  bool get _current => !isClosed && _activeIntent == _intent;
+
+  // Identity writes share one queue, including storage and push registration.
+  // A newer intent invalidates older responses before it enters the queue.
+  Future<T> _transition<T>(Future<T> Function() work, {bool replace = true}) {
+    final intent = replace ? ++_intent : _intent;
+    return runQueued<T>('session', (task) async {
+      _activeIntent = intent;
+      return work();
+    });
   }
 
-  Future<void> restoreSession() async {
-    isBootstrapping(true);
+  Future<void> restoreSession() => _transition(() => _restoreSession());
+
+  Future<void> _restoreSession() async {
+    if (!_current) return;
+    _isBootstrapping.value = true;
 
     try {
       if (demo case final local?) {
         final error = await _loadSchoolSession(local.user);
+        if (!_current) return;
         if (error != null) throw StateError(error);
         _routerRefresh.refresh();
         return;
@@ -106,11 +119,13 @@ class AppSessionController extends LevitController {
       }
 
       final result = await _authClient.getSession();
+      if (!_current) return;
       if (!result.isSuccess || result.data == null) {
         return;
       }
 
       final error = await _loadSchoolSession(result.data!.user);
+      if (!_current) return;
       if (error != null) {
         if (allowUnlinkedIdentity) {
           await _completeIdentityOnly(result.data!.user);
@@ -121,13 +136,18 @@ class AppSessionController extends LevitController {
         await _pushNotifications.registerForAuthenticatedUser();
       }
     } finally {
-      isBootstrapping(false);
+      _isBootstrapping.value = false;
     }
   }
 
-  Future<String?> completeSignIn(AuthUser signedInUser) async {
+  Future<String?> completeSignIn(AuthUser signedInUser) =>
+      _transition(() => _completeSignIn(signedInUser));
+
+  Future<String?> _completeSignIn(AuthUser signedInUser) async {
+    if (!_current) return _unauthorizedProfileMessage();
     if (demo != null) return null;
     final error = await _loadSchoolSession(signedInUser);
+    if (!_current) return _unauthorizedProfileMessage();
     if (error != null) {
       if (allowUnlinkedIdentity) {
         await _completeIdentityOnly(signedInUser);
@@ -143,12 +163,22 @@ class AppSessionController extends LevitController {
     return null;
   }
 
-  Future<void> signOut() async {
-    if (demo != null || isSigningOut.value) {
+  Future<void> signOut() {
+    if (demo != null) return Future.value();
+    _isSigningOut.value = true;
+    return _signingOut ??= _transition(
+      _signOut,
+    ).whenComplete(() => _signingOut = null);
+  }
+
+  Future<void>? _signingOut;
+
+  Future<void> _signOut() async {
+    if (demo != null) {
       return;
     }
 
-    isSigningOut(true);
+    _isSigningOut.value = true;
     try {
       await _pushNotifications.unregister();
       try {
@@ -160,7 +190,7 @@ class AppSessionController extends LevitController {
         _routerRefresh.refresh();
       }
     } finally {
-      isSigningOut(false);
+      _isSigningOut.value = false;
     }
   }
 
@@ -168,7 +198,10 @@ class AppSessionController extends LevitController {
   ///
   /// This intentionally does not call the remote sign-out endpoint because the
   /// app may already be pointing at a different server.
-  Future<void> clearForApiUrlChange() async {
+  Future<void> clearForApiUrlChange() =>
+      _transition(() => _clearForApiUrlChange());
+
+  Future<void> _clearForApiUrlChange() async {
     if (demo != null) return;
     await _sessionStorage.markLoggedOut();
     await _clearLocalSession();
@@ -176,12 +209,17 @@ class AppSessionController extends LevitController {
   }
 
   /// Re-fetches effective grants (e.g. after academic year selection for staff).
-  Future<String?> refreshGrants() async {
+  Future<String?> refreshGrants() =>
+      _transition(() => _refreshGrants(), replace: false);
+
+  Future<String?> _refreshGrants() async {
+    if (!_current) return _unauthorizedProfileMessage();
     if (user.value == null) {
       return null;
     }
 
     final error = await _loadSchoolSession(user.value!);
+    if (!_current) return _unauthorizedProfileMessage();
     if (error == null && grants.value != null) {
       await _pushNotifications.registerForAuthenticatedUser();
     }
@@ -189,14 +227,18 @@ class AppSessionController extends LevitController {
   }
 
   Future<void> _completeIdentityOnly(AuthUser signedInUser) async {
-    user(signedInUser);
-    grants(null);
+    _user.value = signedInUser;
+    _grants.value = null;
     await _sessionStorage.markLoggedIn();
     await _sessionStorage.persist(_authClient);
     _routerRefresh.refresh();
   }
 
-  Future<String?> selectProfile(SchoolAuthorizationProfile profile) async {
+  Future<String?> selectProfile(SchoolAuthorizationProfile profile) =>
+      _transition(() => _selectProfile(profile));
+
+  Future<String?> _selectProfile(SchoolAuthorizationProfile profile) async {
+    if (!_current) return _unauthorizedProfileMessage();
     final signedInUser = user.value;
     if (signedInUser == null) {
       return _unauthorizedProfileMessage();
@@ -204,9 +246,10 @@ class AppSessionController extends LevitController {
     _pinnedActorId = profile.actorId;
     _pinnedSchoolId = profile.schoolId;
     _pinnedActorKind = profile.kind;
-    grants(null);
+    _grants.value = null;
     await _persistPinnedProfile();
     final error = await _loadSchoolSession(signedInUser);
+    if (!_current) return _unauthorizedProfileMessage();
     if (error == null && grants.value != null) {
       await _pushNotifications.registerForAuthenticatedUser();
       _routerRefresh.refresh();
@@ -216,21 +259,24 @@ class AppSessionController extends LevitController {
 
   Future<String?> _loadSchoolSession(AuthUser signedInUser) async {
     final schoolClient = await _createSchoolClient();
+    if (!_current) return _unauthorizedProfileMessage();
     try {
       await _resolveProfile(schoolClient);
+      if (!_current) return _unauthorizedProfileMessage();
       if (needsProfileSelection) {
-        user(signedInUser);
-        grants(null);
+        _user.value = signedInUser;
+        _grants.value = null;
         _routerRefresh.refresh();
         return null;
       }
       final effectiveGrants = await schoolClient.effectiveGrants();
+      if (!_current) return _unauthorizedProfileMessage();
       final validationError = _validateGrants(effectiveGrants);
       if (validationError != null) {
         return validationError;
       }
-      user(signedInUser);
-      grants(effectiveGrants);
+      _user.value = signedInUser;
+      _grants.value = effectiveGrants;
       _routerRefresh.refresh();
       return null;
     } on api.ApiError catch (error) {
@@ -259,6 +305,7 @@ class AppSessionController extends LevitController {
 
   Future<void> _resolveProfile(api.SchoolClient schoolClient) async {
     final rows = await schoolClient.authorizationProfiles();
+    if (!_current) return;
     final profiles =
         [
           for (final row in rows)
@@ -278,8 +325,9 @@ class AppSessionController extends LevitController {
       for (final profile in profiles)
         if (expectedKind == null || profile.kind == expectedKind) profile,
     ];
-    availableProfiles(matches);
+    _availableProfiles.value = matches;
     await _restorePinnedProfile();
+    if (!_current) return;
     final pinned = matches.where(
       (profile) =>
           profile.actorId == _pinnedActorId &&
@@ -328,9 +376,9 @@ class AppSessionController extends LevitController {
   }
 
   Future<void> _clearLocalSession({bool persistCookies = true}) async {
-    user(null);
-    grants(null);
-    availableProfiles(const []);
+    _user.value = null;
+    _grants.value = null;
+    _availableProfiles.value = const [];
     _pinnedActorId = null;
     _pinnedSchoolId = null;
     _pinnedActorKind = null;

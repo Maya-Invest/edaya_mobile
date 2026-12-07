@@ -30,8 +30,10 @@ class _MockInboxPage extends LScopedView<StoreBoundController> {
   const _MockInboxPage();
 
   @override
-  StoreBoundController onConfigScope(LevitScope scope) {
-    return scope.put(() => StoreBoundController(scope.find<MockStore>()));
+  void onConfigureScope(LevitScope scope) {
+    scope.put<StoreBoundController>(
+      () => StoreBoundController(scope.find<MockStore>()),
+    );
   }
 
   @override
@@ -141,8 +143,8 @@ class _LiveInboxPage extends LScopedView<InboxController> {
   const _LiveInboxPage();
 
   @override
-  InboxController onConfigScope(LevitScope scope) {
-    return scope.put(
+  void onConfigureScope(LevitScope scope) {
+    scope.put<InboxController>(
       () => InboxController(
         session: scope.find<AppSessionController>(),
         schoolClient: scope.find<SchoolClientFactory>(),
@@ -161,14 +163,16 @@ class _LiveInboxPage extends LScopedView<InboxController> {
         GoRouterState.of(context).pathParameters['id'] ??
         GoRouterState.of(context).pathParameters['campaignId'];
 
-    if (showingAvis && controller.dataStatus == DataStatus.loading) {
+    if (showingAvis &&
+        controller.campaignsLoading.value &&
+        controller.campaigns.value.isEmpty) {
       return const AdaptiveContent(
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    if (showingAvis && controller.dataStatus == DataStatus.error) {
+    if (showingAvis && controller.campaignsError.value.isNotEmpty) {
       return AdaptiveContent(
-        child: EmptyState(title: controller.errorMessage.value),
+        child: EmptyState(title: controller.campaignsError.value),
       );
     }
 
@@ -213,7 +217,9 @@ class _MessageList extends StatelessWidget {
       return MessagingInbox(
         guardian: true,
         onRefreshNotices: controller.loadInbox,
-        noticesBusy: controller.isBusy.value,
+        noticesBusy: controller.loadingNotices.value,
+        onMoreNotices: controller.hasMore.value ? controller.loadMore : null,
+        loadingMoreNotices: controller.loadingMore.value,
         noticesError: controller.errorMessage.value,
         studentId: student?.id,
         studentName: student?.fullName,
@@ -232,7 +238,7 @@ class _MessageList extends StatelessWidget {
         onNotice: (id) async {
           await context.push(inboxMessagePath(id));
           if (context.mounted && !controller.isClosed) {
-            await controller.loadInbox();
+            await controller.refreshNotice(id);
           }
         },
       );
@@ -260,20 +266,12 @@ class _CampaignList extends StatelessWidget {
       itemBuilder: (context, i) {
         final item = campaigns[i];
         final selected = selectedId == item.campaignId;
-        final title = item.context?.subjectName.isNotEmpty == true
-            ? '${item.context!.subjectName} · ${item.context!.teacherName}'
-            : context.tr.familyFeedbackTitle;
-        final subtitle =
-            item.slotState == 'completed' ||
-                item.slotState == 'already_completed'
-            ? context.tr.familyFeedbackSlotCompleted
-            : item.slotState == 'open'
-            ? context.tr.familyFeedbackSlotOpen
-            : context.tr.familyFeedbackClosed;
+        final title = item.title;
+        final subtitle = '${item.completed} / ${item.total}';
         return ListRow(
           title: title,
           subtitle: subtitle,
-          unread: item.slotState == 'open',
+          unread: item.hasOpenTargets,
           selected: selected,
           leading: Container(
             padding: const EdgeInsets.all(8),
@@ -284,8 +282,12 @@ class _CampaignList extends StatelessWidget {
             child: const Icon(Icons.campaign_outlined, size: 20),
           ),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () =>
-              context.push('/inbox/avis/${item.campaignId}', extra: item),
+          onTap: () async {
+            await context.push(
+              '/inbox/avis/${Uri.encodeComponent(item.campaignId)}',
+            );
+            if (!controller.isClosed) await controller.refreshRelated();
+          },
         );
       },
     );

@@ -58,6 +58,26 @@ void main() {
       );
     }
   });
+  testWidgets('GradeValue separates the mention label from its code', (
+    tester,
+  ) async {
+    Future<void> show(String value, Map grading) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GradeValue(value, {'grading': grading}, showRank: false),
+        ),
+      ),
+    );
+    await show('16 / 20 · A', {
+      'mention': {'label': 'Excellent', 'code': 'A'},
+    });
+    expect(find.text('16 / 20'), findsOneWidget);
+    expect(find.text('Excellent'), findsOneWidget);
+    expect(find.text('16 / 20 · A'), findsNothing);
+    await show('16 / 20', {});
+    expect(find.text('16 / 20'), findsOneWidget);
+    expect(find.text('Excellent'), findsNothing);
+  });
   testWidgets(
     'numeric, unavailable and mention grades keep their official meaning',
     (tester) async {
@@ -73,14 +93,14 @@ void main() {
       String visual(Map record) => compactGradeSummary(context, record).visual;
       expect(
         visual({
-          'originalEntry': {
-            'kind': 'mention',
-            'code': 'A',
-            'label': 'Excellent',
+          'grading': {
+            'reportedValue': 4,
+            'maximum': 5,
+            'decimalPlaces': 1,
+            'mention': {'code': 'A', 'label': 'Excellent'},
           },
-          'grading': {'reportedValue': 4},
         }),
-        'A · Excellent',
+        '4.0/5 · Excellent',
       );
       expect(visual({'score': 0, 'maxScore': 20, 'rank': 1}), '0/20');
       expect(visual({'rank': 0, 'participantCount': 3}), '');
