@@ -74,13 +74,19 @@ class PasswordlessLoginForm extends StatelessWidget {
               TextFormField(
                 key: const Key('auth-identifier'),
                 initialValue: controller.email.value,
-                keyboardType: TextInputType.emailAddress,
+                keyboardType:
+                    controller.delivery.phoneAvailable.value &&
+                        !controller.delivery.emailAvailable.value
+                    ? TextInputType.phone
+                    : TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.username],
                 autocorrect: false,
                 enabled: !controller.isBusy.value,
                 decoration: InputDecoration(
                   labelText: controller.delivery.phoneAvailable.value
-                      ? context.tr.contactLabel
+                      ? controller.delivery.emailAvailable.value
+                            ? context.tr.contactLabel
+                            : context.tr.phoneLabel
                       : context.tr.emailLabel,
                   helperText:
                       controller.delivery.phoneAvailable.value &&
@@ -95,13 +101,21 @@ class PasswordlessLoginForm extends StatelessWidget {
                 onChanged: controller.setEmail,
               ),
               const SizedBox(height: 12),
-              if (teacherQuickLogin)
+              if (controller.delivery.phoneAvailable.value &&
+                  RegExp(r'^[+\d(]').hasMatch(controller.email.value.trim()) &&
+                  !controller.email.value.contains('@'))
+                OtpMethodPicker(
+                  state: controller.delivery,
+                  contact: controller.email.value,
+                ),
+              if (teacherQuickLogin &&
+                  controller.delivery.teacherCodesAvailable.value)
                 TextButton(
                   onPressed: controller.isBusy.value
                       ? null
                       : () {
                           controller.showEmailEntry();
-                          controller.mode(LoginMode.teacherCode);
+                          controller.changeMode(LoginMode.teacherCode);
                         },
                   child: Text(context.tr.teacherQuickLogin),
                 ),
@@ -117,7 +131,7 @@ class PasswordlessLoginForm extends StatelessWidget {
                 decoration: InputDecoration(
                   labelText: context.tr.teacherQuickLabel,
                 ),
-                onChanged: (value) => controller.otp(value),
+                onChanged: (value) => controller.changeOtp(value),
               ),
               TextButton(
                 onPressed: controller.isBusy.value
@@ -170,7 +184,7 @@ class PasswordlessLoginForm extends StatelessWidget {
                       : null,
                   helperMaxLines: 3,
                 ),
-                onChanged: (value) => controller.otp(value),
+                onChanged: (value) => controller.changeOtp(value),
               ),
               const SizedBox(height: 12),
             ],
@@ -267,6 +281,7 @@ class PasswordlessLoginForm extends StatelessWidget {
             OtpDeliveryControls(
               state: controller.delivery,
               onResend: () => controller.resendOtp(),
+              onWhatsApp: () => controller.resendOtp(action: 'whatsapp'),
               onSms: () => controller.resendOtp(action: 'sms'),
               onRetry: () => controller.resendOtp(action: 'retry'),
             ),

@@ -30,7 +30,7 @@ class _TermsAcceptanceState extends State<TermsAcceptance> {
     final document = controller.terms.value?.document;
     if (document == null || controller.isBusy.value) return;
     final identifier = controller.email.value.trim().toLowerCase();
-    showDialog<void>(
+    showLevitDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         key: const Key('auth-terms-dialog'),

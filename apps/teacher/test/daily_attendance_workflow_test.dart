@@ -72,7 +72,7 @@ void main() {
       expect(controller.rows.value.last['status'], 'present');
       expect(
         client.writes.every(
-          (w) => w['command'] == 'save-teacher-attendance-draft',
+          (w) => w['command'] == AttendanceCallCommands.saveDraft,
         ),
         isTrue,
       );

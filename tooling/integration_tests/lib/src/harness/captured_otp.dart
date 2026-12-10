@@ -26,7 +26,7 @@ Future<String> capturedOtp(
                 (row['deliveredAt'] as int) >= since.millisecondsSinceEpoch,
           )
           .lastOrNull;
-      if (match != null) return match['code'] as String;
+      if (match != null) return (match['token'] ?? match['code']) as String;
     }
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }

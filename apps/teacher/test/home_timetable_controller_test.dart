@@ -5,7 +5,7 @@ import 'package:edaya_shared/edaya_shared.dart';
 import 'package:edaya_teacher_v2/features/calendar/teacher_session.dart';
 import 'package:edaya_teacher_v2/features/home/home_timetable_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:levit_flutter/levit_flutter.dart';
+import 'package:levit_flutter/levit_testing.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -16,7 +16,7 @@ void main() {
     (tester) async {
       final start = tz.TZDateTime.utc(2026, 11, 8, 10);
       final origin = tester.binding.clock.now();
-      final scope = Levit.createScope('today');
+      final scope = LevitTestScope(name: 'today');
       final requests = <Completer<List<TeacherSession>>>[];
       final c = scope.put(
         () => HomeTimetableController(
@@ -79,7 +79,7 @@ void main() {
           reason: 'A revoked grant must clear the saved day',
         );
       } finally {
-        scope.dispose();
+        await scope.close();
       }
     },
   );
@@ -90,7 +90,7 @@ void main() {
       final location = tz.getLocation('Europe/Paris');
       final start = tz.TZDateTime(location, 2026, 10, 24, 23, 59, 45);
       final origin = tester.binding.clock.now();
-      final scope = Levit.createScope('midnight');
+      final scope = LevitTestScope(name: 'midnight');
       final ranges = <PlanningDateRange>[];
       final requests = <Completer<List<TeacherSession>>>[];
       final c = scope.put(
@@ -120,14 +120,14 @@ void main() {
         expect(c.entries.value, isEmpty);
         expect(c.failed.value, false);
       } finally {
-        scope.dispose();
+        await scope.close();
       }
     },
   );
   testWidgets(
     'returning to Home refreshes immediately and ignores a delayed pre-background result',
     (tester) async {
-      final scope = Levit.createScope('resume');
+      final scope = LevitTestScope(name: 'resume');
       final requests = <Completer<List<TeacherSession>>>[];
       final c = scope.put(
         () => HomeTimetableController(
@@ -157,14 +157,14 @@ void main() {
         expect(c.entries.value, isEmpty);
         expect(c.failed.value, false);
       } finally {
-        scope.dispose();
+        await scope.close();
       }
     },
   );
   testWidgets('an unresponsive timetable cannot block subsequent polls', (
     tester,
   ) async {
-    final scope = Levit.createScope('stalled-timetable');
+    final scope = LevitTestScope(name: 'stalled-timetable');
     final stalled = Completer<List<TeacherSession>>();
     var calls = 0;
     final c = scope.put(
@@ -186,7 +186,7 @@ void main() {
       expect(c.failed.value, false);
       expect(c.entries.value, isEmpty);
     } finally {
-      scope.dispose();
+      await scope.close();
     }
   });
 }

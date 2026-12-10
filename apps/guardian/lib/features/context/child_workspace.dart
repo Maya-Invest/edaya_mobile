@@ -66,13 +66,13 @@ class _CapturedTransport extends LScopedView<SchoolClientFactory> {
   const _CapturedTransport({super.key, required this.child});
   final Widget child;
   @override
-  SchoolClientFactory onConfigScope(LevitScope scope) {
+  void onConfigureScope(LevitScope scope) {
     final session = scope.find<AppSessionController>();
     final school = session.schoolIdHeader;
     final actor = session.actorIdHeader;
     final year = scope.find<AcademicYearController>().selectedYearId.value;
     final auth = scope.find<AuthClient>();
-    return scope.put<SchoolClientFactory>(
+    scope.put<SchoolClientFactory>(
       () =>
           () => createEdayaSchoolClient(
             auth,

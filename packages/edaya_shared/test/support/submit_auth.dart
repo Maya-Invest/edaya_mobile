@@ -28,10 +28,13 @@ Future<void> submitAuth(WidgetTester tester) async {
       await tester.tap(submit);
       if (verifying && controller != null) {
         await tester.pump();
-        while (controller.isBusy.value && DateTime.now().isBefore(deadline)) {
+        while (!controller.isClosed &&
+            controller.isBusy.value &&
+            DateTime.now().isBefore(deadline)) {
           await tester.pump(const Duration(milliseconds: 100));
         }
-        if (controller.mode.value == LoginMode.register) {
+        if (!controller.isClosed &&
+            controller.mode.value == LoginMode.register) {
           expect(controller.registrationEligible.value, isTrue);
           await tester.ensureVisible(submit);
           await tester.tap(submit);
